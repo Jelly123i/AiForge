@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch for signed Security Alert Platform upgrade requests
+Documentation=file:/usr/share/doc/sec-alert-updater/README.md
+
+[Path]
+PathExistsGlob=/var/lib/sec-alert-platform/maintenance/upgrade/jobs/*/.ready
+PathExistsGlob=/var/lib/sec-alert-platform/maintenance/upgrade/jobs/*/.processing
+Unit=security-alert-updater.service
+
+[Install]
+WantedBy=multi-user.target

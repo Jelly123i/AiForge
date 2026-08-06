@@ -1,0 +1,23 @@
+openapi: 3.0.3
+info:
+  title: 示例安全厂商 WAF
+  version: 1.0.0
+  x-vendor: 示例安全厂商
+  x-product-type: WAF
+servers:
+  - url: https://192.168.1.100:8443
+paths:
+  /openapi/v1/alerts:
+    get:
+      summary: WAF 告警查询
+      operationId: DEMO_WAF_ALERT_LIST
+      responses:
+        "200":
+          description: 查询成功
+  /openapi/v1/system/info:
+    get:
+      summary: WAF 设备信息
+      operationId: DEMO_WAF_PRODUCT_INFO
+      responses:
+        "200":
+          description: 查询成功

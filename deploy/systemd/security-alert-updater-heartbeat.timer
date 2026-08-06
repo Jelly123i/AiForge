@@ -1,0 +1,12 @@
+[Unit]
+Description=Refresh the Security Alert Platform upgrade runner heartbeat
+Documentation=file:/usr/share/doc/sec-alert-updater/README.md
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=30s
+AccuracySec=5s
+Unit=security-alert-updater-heartbeat.service
+
+[Install]
+WantedBy=timers.target

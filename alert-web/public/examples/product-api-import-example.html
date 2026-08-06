@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>示例 WAF 产品接口文档</title>
+  <style>
+    body{max-width:1080px;margin:48px auto;font:14px/1.7 Arial,"Microsoft YaHei",sans-serif;color:#29303d}
+    h1{margin-bottom:6px;color:#24205f}p{margin:4px 0}.meta{padding:18px 22px;border-left:4px solid #5b55e7;background:#f5f4ff}
+    table{width:100%;margin-top:24px;border-collapse:collapse}th,td{padding:12px;border:1px solid #dfe2e9;text-align:left;vertical-align:top}
+    th{background:#efefff;color:#423da3}code{font-family:Consolas,monospace}
+  </style>
+</head>
+<body>
+  <h1>示例 WAF 产品接口文档</h1>
+  <div class="meta">
+    <p>厂商：示例安全厂商</p>
+    <p>产品类型：WAF</p>
+    <p>基础地址：https://192.168.1.100:8443</p>
+  </div>
+  <table>
+    <thead><tr><th>接口名称</th><th>接口编码</th><th>请求方法</th><th>请求路径</th><th>鉴权类型</th><th>请求参数</th><th>响应映射</th></tr></thead>
+    <tbody>
+      <tr><td>WAF 告警查询</td><td>DEMO_WAF_ALERT_LIST</td><td>GET</td><td>/openapi/v1/alerts</td><td>TOKEN</td><td>{"page":1,"pageSize":100}</td><td>{"listPath":"$.data.list"}</td></tr>
+      <tr><td>WAF 设备信息</td><td>DEMO_WAF_PRODUCT_INFO</td><td>GET</td><td>/openapi/v1/system/info</td><td>TOKEN</td><td>{}</td><td>{}</td></tr>
+    </tbody>
+  </table>
+</body>
+</html>

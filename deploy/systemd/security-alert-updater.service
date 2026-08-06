@@ -1,0 +1,68 @@
+[Unit]
+Description=Security Alert Platform privileged upgrade runner
+Documentation=file:/usr/share/doc/sec-alert-updater/README.md
+After=local-fs.target network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+# EnvironmentFile directives come FIRST: in systemd, later assignments win, so
+# the pinned Environment= paths below cannot be overridden by env files that
+# the application user is allowed to read or influence (e.g. MySQL settings in
+# /etc/sec-alert-platform.env). Operational toggles (database backup, timeouts)
+# intentionally remain configurable via the root-owned upgrade.env only.
+EnvironmentFile=-/etc/sec-alert-platform.env
+EnvironmentFile=-/etc/sec-alert-platform/upgrade.env
+Environment=UPGRADE_QUEUE_DIR=/var/lib/sec-alert-platform/maintenance/upgrade/jobs
+Environment=UPGRADE_PACKAGE_DIR=/var/lib/sec-alert-platform/maintenance/upgrade/packages
+Environment=UPGRADE_STATE_DIR=/var/lib/sec-alert-updater/state
+Environment=UPGRADE_WORK_DIR=/var/lib/sec-alert-updater/work
+Environment=UPGRADE_INSTALL_ROOT=/opt/sec-alert-platform
+Environment=UPGRADE_RELEASES_DIR=/opt/sec-alert-platform/releases
+Environment=UPGRADE_PUBLIC_KEY=/etc/sec-alert-platform/upgrade-public.pem
+Environment=UPGRADE_LOCK_FILE=/run/sec-alert-updater/upgrade.lock
+Environment=UPGRADE_START_TOKEN=/run/sec-alert-updater/platform-start.token
+Environment=UPGRADE_TRAFFIC_BLOCK_FILE=/var/lib/sec-alert-upgrade-gate/traffic-block
+Environment=UPGRADE_AUDIT_LOG=/var/log/sec-alert-updater/audit.jsonl
+Environment=UPGRADE_VERSION_FILE=/var/lib/sec-alert-platform/maintenance/upgrade/installed-version.json
+Environment=UPGRADE_HEARTBEAT_FILE=/var/lib/sec-alert-platform/maintenance/upgrade/runner-heartbeat.json
+Environment=UPGRADE_DATABASE_BACKUP_DIR=/var/lib/sec-alert-updater/database-backups
+Environment=UPGRADE_SERVICE_NAME=security-alert-platform.service
+ExecStart=/usr/bin/python3 /usr/libexec/sec-alert-platform/upgrade_runner.py
+TimeoutStartSec=2h
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=sec-alert-updater
+RuntimeDirectoryMode=0700
+MemoryHigh=768M
+MemoryMax=1G
+TasksMax=64
+LimitNOFILE=1024
+UMask=0027
+
+# The runner is root only because it owns /opt releases and restarts one fixed
+# service. The web application never receives sudo/systemctl privileges.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictNamespaces=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/opt/sec-alert-platform /var/lib/sec-alert-updater /var/lib/sec-alert-upgrade-gate /var/lib/sec-alert-platform/maintenance/upgrade /var/log/sec-alert-updater /run/sec-alert-updater
+
+[Install]
+WantedBy=multi-user.target

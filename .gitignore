@@ -1,0 +1,15 @@
+.idea/
+.vscode/
+*.iml
+target/
+node_modules/
+dist/
+logs/
+data/
+.env
+*.log
+upgrade-signing-*.pem
+sec-alert-V*.zip
+tmp/
+*.tar.gz
+__pycache__/

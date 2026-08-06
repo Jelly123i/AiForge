@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://${MYSQL_HOST:mysql}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:sec_alert}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:sec_alert}
+    password: ${MYSQL_PASSWORD}
+  sql:
+    init:
+      mode: never
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+platform:
+  maintenance:
+    upgrade:
+      require-signature: ${UPGRADE_REQUIRE_SIGNATURE:true}
+      public-key-path: ${UPGRADE_PUBLIC_KEY_PATH:/etc/sec-alert-platform/upgrade-public.pem}
+      dispatcher-enabled: ${UPGRADE_DISPATCHER_ENABLED:false}
+      database-backup-enabled: ${UPGRADE_DATABASE_BACKUP_ENABLED:false}
+      heartbeat-file: ${UPGRADE_HEARTBEAT_FILE:}
+      heartbeat-max-age-seconds: ${UPGRADE_HEARTBEAT_MAX_AGE_SECONDS:120}

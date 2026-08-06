@@ -1,0 +1,55 @@
+{
+  "documentVersion": "1.0",
+  "product": {
+    "vendor": "示例安全厂商",
+    "productType": "WAF",
+    "baseUrl": "https://192.168.1.100:8443",
+    "authType": "TOKEN",
+    "authConfig": {
+      "headerName": "Authorization",
+      "prefix": "Bearer ",
+      "token": "请替换为实际令牌"
+    }
+  },
+  "interfaces": [
+    {
+      "apiName": "WAF 告警查询",
+      "apiCode": "DEMO_WAF_ALERT_LIST",
+      "path": "/openapi/v1/alerts",
+      "requestMethod": "GET",
+      "requestParams": {
+        "page": 1,
+        "pageSize": 100
+      },
+      "responseMapping": {
+        "listPath": "$.data.list",
+        "fields": {
+          "alertId": "$.id",
+          "alertTime": "$.occurTime",
+          "level": "$.severity",
+          "alertType": "$.attackType",
+          "alertName": "$.title",
+          "description": "$.description",
+          "srcIp": "$.source.ip",
+          "srcPort": "$.source.port",
+          "dstIp": "$.destination.ip",
+          "dstPort": "$.destination.port"
+        }
+      },
+      "rateLimit": 10,
+      "timeout": 5000,
+      "status": 1
+    },
+    {
+      "apiName": "WAF 设备信息",
+      "apiCode": "DEMO_WAF_PRODUCT_INFO",
+      "path": "/openapi/v1/system/info",
+      "requestMethod": "GET",
+      "requestParams": {},
+      "responseMapping": {},
+      "rateLimit": 5,
+      "timeout": 5000,
+      "status": 1
+    }
+  ]
+}

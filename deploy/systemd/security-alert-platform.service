@@ -1,0 +1,39 @@
+[Unit]
+Description=Unified Security Alert Platform
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sec-alert
+Group=sec-alert
+WorkingDirectory=/var/lib/sec-alert-platform
+EnvironmentFile=/etc/sec-alert-platform.env
+EnvironmentFile=-/etc/sec-alert-platform/upgrade.env
+Environment=SERVER_ADDRESS=127.0.0.1
+Environment=MAINTENANCE_DATA_DIR=/var/lib/sec-alert-platform/maintenance
+Environment=LOGGING_FILE_NAME=/var/log/sec-alert-platform/security-alert-platform.log
+ExecStartPre=+/usr/bin/python3 /usr/libexec/sec-alert-platform/upgrade_runner.py --platform-start-guard
+ExecStart=/usr/bin/java -XX:MaxRAMPercentage=70 -XX:+UseG1GC -jar /opt/sec-alert-platform/current/backend/security-alert-platform.jar
+SuccessExitStatus=143
+Restart=on-failure
+RestartPreventExitStatus=77
+RestartSec=5
+TimeoutStopSec=30
+TimeoutStartSec=90
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+ReadWritePaths=/var/lib/sec-alert-platform /var/log/sec-alert-platform -/run/sec-alert-updater
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
