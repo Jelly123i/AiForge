@@ -98,6 +98,18 @@ class SoftwareUpgradeServiceTest {
     }
 
     @Test
+    void relativeDataDirectoryUsesDeterministicWorkingDirectoryInsteadOfHeartbeatPath() {
+        Path unrelatedHeartbeat = temporaryDirectory.resolve("unrelated/upgrade/runner-heartbeat.json");
+        properties.setHeartbeatFile(unrelatedHeartbeat.toString());
+        ReflectionTestUtils.setField(service, "dataDir", "data/maintenance");
+
+        Path root = ReflectionTestUtils.invokeMethod(service, "root");
+
+        assertEquals(Path.of("data/maintenance").toAbsolutePath().normalize(), root);
+        assertFalse(root.startsWith(unrelatedHeartbeat.getParent().getParent()));
+    }
+
+    @Test
     void orphanedLockFromInterruptedCreateJobIsRecoveredImmediately() throws Exception {
         Path lock = temporaryDirectory.resolve("maintenance/upgrade/active-job.lock");
         Files.createDirectories(lock.getParent());
@@ -287,6 +299,24 @@ class SoftwareUpgradeServiceTest {
         service.jobs();
 
         assertTrue(Files.isRegularFile(jobDirectory.resolve(".ready")));
+    }
+
+    @Test
+    void terminalJobReleasesDurableLockDuringRecovery() throws Exception {
+        storeValidPackage();
+        Map<String, Object> job = service.execute(
+                PACKAGE_ID, "admin", "127.0.0.1", "production deployment", "CHG-1001");
+        String jobId = String.valueOf(job.get("jobId"));
+        Path upgradeRoot = temporaryDirectory.resolve("maintenance/upgrade");
+        objectMapper.writeValue(upgradeRoot.resolve("jobs").resolve(jobId).resolve("status.json").toFile(), Map.of(
+                "jobId", jobId,
+                "status", "SUCCEEDED",
+                "phase", "COMPLETED",
+                "progress", 100));
+
+        service.jobs();
+
+        assertFalse(Files.exists(upgradeRoot.resolve("active-job.lock")));
     }
 
     private ExecutionOutcome executeWhenReleased(SoftwareUpgradeService target, CountDownLatch ready,
