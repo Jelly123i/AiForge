@@ -1,3 +1,13 @@
+## Task 9 final Stage B verification (2026-08-10, Windows / Asia-Shanghai)
+
+- Scope: final local verification plus anonymous, read-only HTTP GET checks. No login, upload, execution, deletion, rollback, or remote configuration change was performed.
+- Backend: portable JDK 21.0.12+8 and Maven 3.9.9 ran `mvn test` from `security-alert-platform`; 58 tests, 0 failures, 0 errors, 0 skipped; `BUILD SUCCESS`.
+- Python: bundled Python 3.12 ran `python -m unittest deploy/upgrade/test_upgrade_runner.py` (3 passed), `python -m py_compile deploy/upgrade/upgrade_runner.py deploy/upgrade/create_upgrade_package.py` (passed), and `python deploy/upgrade/create_upgrade_package.py -h` (exit 0).
+- Frontend: bundled Node ran `node --test src/components/maintenance/upgradeState.test.js` (3 passed) and `node .\\node_modules\\vite\\bin\\vite.js build` (Vite 5.4.11, 2,158 modules transformed, exit 0). The package-manager wrapper itself was not used for the build because it safely aborted in this non-interactive environment before attempting its requested dependency-directory purge; no dependency directory was removed. Vite emitted existing Element Plus/Dart Sass deprecation warnings only.
+- Repository: before this handoff update, `git diff --check` exited 0 and `git status --porcelain=v2` was empty at `64d4525 reject extra updater environment files` (173 tracked files, 0 untracked). This handoff commit records the final verification.
+- Read-only remote reachability: anonymous GET `http://192.168.240.132/api/v1/health` returned HTTP 200 JSON with `status=UP`, `readiness=READY`, `database=UP`, and `productVersion=V1.0.0`; anonymous GET `http://192.168.240.132/` returned HTTP 200 HTML. At local `2026-08-10T22:17:52+08:00`, both responses reported `Date: Thu, 06 Aug 2026 12:32:12 GMT` (and health `checkedAt` `2026-08-06T12:32:12.431946780Z`), approximately 4 days 1 hour 45 minutes behind local time. Treat the remote clock/date as a staging concern; reachability does not validate deployment correctness.
+- Remaining Linux staging blockers: perform real Linux `bash -n`, `preflight_linux.sh`, `systemd-analyze verify`, `nginx -t`, root/sec-alert ownership and permission checks, heartbeat freshness, actual HTTPS validation, non-destructive MySQL dump/restore drill, and kill -9/power-loss/recovery exercises. Windows verification does not establish any of these results.
+
 ## Stage B deployment materials (2026-08-10, Windows / Asia-Shanghai)
 
 - Scope: deployment-script and documentation hardening only. No installer, remote service, `/etc`, Nginx, systemd, HTTPS, or production upgrade action was run.
