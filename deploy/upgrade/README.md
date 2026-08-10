@@ -321,3 +321,22 @@ readlink -f /opt/sec-alert-platform/current
   其他 API 仍为 20 MiB；磁盘不足不会进入切换阶段。
 
 在以上破坏性用例和真实生产同构预发布环境未通过前，不应把该模块宣布为生产唯一入口。
+
+## Linux 预发布预检（Stage B）
+
+Windows 的 PowerShell 静态检查只能验证仓库文本和 Python 语法，不能替代 Linux 上的 root、systemd、Nginx、HTTPS、文件权限或 MySQL 恢复验收。必须在与生产同构的 Linux 预发布环境完成以下步骤；本仓库中的安装脚本不启动 watcher、不重启应用，也不会执行升级包。
+
+1. 在安装前由 root 创建两个真实文件（不能是 symlink），并限制为 `root:root` 的 `0600` 或 `0640`：`/etc/sec-alert-platform.env` 和 `/etc/sec-alert-platform/upgrade.env`。任一文件缺失、属主错误、为符号链接，或有超出该模式的组/其他用户写权限时，安装和预检都会拒绝继续。不要把固定的 runner 命令或 `UPGRADE_*_DIR` 路径交给应用环境文件控制：root systemd unit 会在读取环境文件后再次固定这些值。
+2. 执行安装脚本后，使用实际的 HTTPS 健康地址运行预检：
+
+   ```bash
+   sudo /usr/libexec/sec-alert-platform/preflight_linux.sh \
+     --https-url https://staging.example.com/api/v1/health
+   ```
+
+   脚本会实际运行 `systemd-analyze verify`、`nginx -t` 和 HTTPS 请求，并检查 `sec-alert` 对队列/包目录的读写权限、root runner、队列/包/state/work/备份目录、固定 systemd 环境顺序，以及 `mysqldump`/`mysql` 与 `MYSQL_*` 导出恢复前提。缺少任一命令时会失败，不会把未执行的检查标记为通过。
+3. 只有预检通过且维护窗明确批准后，运维人员才可单独启用 path watcher 和 heartbeat timer。heartbeat 的权威文件为 root-owned `runner-heartbeat.json`；同时核对 `security-alert-updater-heartbeat.timer` 已激活及心跳时间在允许窗口内。安装脚本本身不做这些启动动作。
+
+制包时必须用 `--current-backend` 指向当前生产 JAR；制包器与 root runner 均比较 `BOOT-INF/classes/db/migration/` 下的 `V*.sql` 和 `R__*.sql`。任何新增、修改或删除都会触发数据库迁移保护，不能因 Windows 本地检查通过而跳过 Linux 演练。
+
+保留策略以可回滚为先：旧 release、对应 MySQL dump 和失败的新 release 在关联 release 的回滚保留期结束前不得删除。当前未提供自动清理任务，生产应记录人工保留期限、备份位置、SHA-256 和恢复演练结果。

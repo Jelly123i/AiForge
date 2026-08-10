@@ -6,16 +6,17 @@ usage() {
   cat <<'EOF'
 Usage:
   sudo ./install_updater.sh --public-key /secure/upgrade-public-key.pem \
-    --current-version V1.0.0 [--activate]
+    --current-version V1.0.0
 
 Options:
   --public-key PATH       Ed25519 public key deployed to the production host.
   --current-version VER   Version assigned when migrating the legacy layout.
   --legacy-backend PATH   Existing JAR (default: /opt/sec-alert-platform/backend/security-alert-platform.jar).
   --legacy-web PATH       Existing web root (default: /opt/sec-alert-platform/web).
-  --activate              Restart the application and reload Nginx after validation.
 
 The script never installs or reads a private signing key.
+It installs validation and service wiring only; it never starts the updater
+watcher or a production upgrade.
 EOF
 }
 
@@ -26,12 +27,10 @@ fi
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 SYSTEMD_DIR=$(cd -- "${SCRIPT_DIR}/../systemd" && pwd -P)
-NGINX_CONFIG=$(cd -- "${SCRIPT_DIR}/../nginx" && pwd -P)/security-alert-platform.conf
 PUBLIC_KEY=""
 CURRENT_VERSION=""
 LEGACY_BACKEND=/opt/sec-alert-platform/backend/security-alert-platform.jar
 LEGACY_WEB=/opt/sec-alert-platform/web
-ACTIVATE=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -39,7 +38,6 @@ while [[ $# -gt 0 ]]; do
     --current-version) CURRENT_VERSION=${2:?missing current version}; shift 2 ;;
     --legacy-backend) LEGACY_BACKEND=${2:?missing backend path}; shift 2 ;;
     --legacy-web) LEGACY_WEB=${2:?missing web path}; shift 2 ;;
-    --activate) ACTIVATE=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -168,54 +166,44 @@ fi
 /usr/bin/install -d -o root -g root -m 0755 /etc/sec-alert-platform
 
 UPGRADE_ENV=/etc/sec-alert-platform/upgrade.env
-if [[ -L ${UPGRADE_ENV} ]]; then
-  echo "refusing symbolic-link upgrade environment file: ${UPGRADE_ENV}" >&2
+if [[ ! -e ${UPGRADE_ENV} || -L ${UPGRADE_ENV} || ! -f ${UPGRADE_ENV} ]]; then
+  echo "upgrade environment file is required and must be a regular, non-symlink file: ${UPGRADE_ENV}" >&2
   exit 1
-elif [[ ! -e ${UPGRADE_ENV} ]]; then
-  /usr/bin/install -o root -g root -m 0640 "${SCRIPT_DIR}/upgrade.env.example" "${UPGRADE_ENV}"
-  echo "Installed default upgrade environment: ${UPGRADE_ENV}"
-elif [[ ! -f ${UPGRADE_ENV} ]]; then
-  echo "upgrade environment path is not a regular file: ${UPGRADE_ENV}" >&2
-  exit 1
-else
-  UPGRADE_ENV_OWNER=$(/usr/bin/stat -c '%U:%G' -- "${UPGRADE_ENV}")
-  UPGRADE_ENV_MODE=$(/usr/bin/stat -c '%a' -- "${UPGRADE_ENV}")
-  if [[ ${UPGRADE_ENV_OWNER} != root:root ]]; then
-    echo "existing upgrade environment must be owned by root:root: ${UPGRADE_ENV}" >&2
-    exit 1
-  fi
-  case ${UPGRADE_ENV_MODE} in
-    600|640) ;;
-    *)
-      echo "existing upgrade environment must have mode 0600 or 0640: ${UPGRADE_ENV}" >&2
-      exit 1
-      ;;
-  esac
-  echo "Preserved existing upgrade environment without modification: ${UPGRADE_ENV}"
 fi
+UPGRADE_ENV_OWNER=$(/usr/bin/stat -c '%U:%G' -- "${UPGRADE_ENV}")
+UPGRADE_ENV_MODE=$(/usr/bin/stat -c '%a' -- "${UPGRADE_ENV}")
+if [[ ${UPGRADE_ENV_OWNER} != root:root ]]; then
+  echo "upgrade environment must be owned by root:root: ${UPGRADE_ENV}" >&2
+  exit 1
+fi
+case ${UPGRADE_ENV_MODE} in
+  600|640) ;;
+  *)
+    echo "upgrade environment must have documented mode 0600 or 0640: ${UPGRADE_ENV}" >&2
+    exit 1
+    ;;
+esac
 
 # The root updater consumes /etc/sec-alert-platform.env for MySQL settings.
 # It must never be redirectable or silently rewritable by a non-root principal.
 MAIN_ENV=/etc/sec-alert-platform.env
-if [[ -e ${MAIN_ENV} || -L ${MAIN_ENV} ]]; then
-  if [[ -L ${MAIN_ENV} || ! -f ${MAIN_ENV} ]]; then
-    echo "main environment path must be a regular, non-symlink file: ${MAIN_ENV}" >&2
-    exit 1
-  fi
-  MAIN_ENV_UID=$(/usr/bin/stat -c '%u' -- "${MAIN_ENV}")
-  MAIN_ENV_MODE=$(/usr/bin/stat -c '%a' -- "${MAIN_ENV}")
-  if [[ ${MAIN_ENV_UID} != 0 ]]; then
-    echo "main environment must be owned by root (group may grant read access): ${MAIN_ENV}" >&2
-    exit 1
-  fi
-  case ${MAIN_ENV_MODE} in
-    600|640|400|440) ;;
-    *)
-      echo "main environment must have mode 0600/0640/0400/0440: ${MAIN_ENV}" >&2
-      exit 1
-      ;;
-  esac
+if [[ ! -e ${MAIN_ENV} || -L ${MAIN_ENV} || ! -f ${MAIN_ENV} ]]; then
+  echo "main environment is required and must be a regular, non-symlink file: ${MAIN_ENV}" >&2
+  exit 1
 fi
+MAIN_ENV_OWNER=$(/usr/bin/stat -c '%U:%G' -- "${MAIN_ENV}")
+MAIN_ENV_MODE=$(/usr/bin/stat -c '%a' -- "${MAIN_ENV}")
+if [[ ${MAIN_ENV_OWNER} != root:root ]]; then
+  echo "main environment must be owned by root:root: ${MAIN_ENV}" >&2
+  exit 1
+fi
+case ${MAIN_ENV_MODE} in
+  600|640) ;;
+  *)
+    echo "main environment must have documented mode 0600 or 0640: ${MAIN_ENV}" >&2
+    exit 1
+    ;;
+esac
 
 if [[ ! -L ${CURRENT} ]]; then
   RELEASE_NAME="bootstrap-${CURRENT_VERSION}-$(date -u +%Y%m%d%H%M%S)"
@@ -300,6 +288,8 @@ PY
 
 /usr/bin/install -o root -g root -m 0755 "${SCRIPT_DIR}/upgrade_runner.py" \
   /usr/libexec/sec-alert-platform/upgrade_runner.py
+/usr/bin/install -o root -g root -m 0755 "${SCRIPT_DIR}/preflight_linux.sh" \
+  /usr/libexec/sec-alert-platform/preflight_linux.sh
 /usr/bin/install -o root -g root -m 0644 "${PUBLIC_KEY}" \
   /etc/sec-alert-platform/upgrade-public.pem
 /usr/bin/install -o root -g root -m 0644 "${SCRIPT_DIR}/README.md" \
@@ -326,16 +316,6 @@ if /usr/bin/find /var/lib/sec-alert-platform/maintenance/upgrade/jobs \
   echo "queued upgrade markers already exist; inspect/remove or process them before enabling the watcher" >&2
   exit 1
 fi
-/usr/bin/systemctl enable --now security-alert-updater.path
-/usr/bin/systemctl enable --now security-alert-updater-heartbeat.timer
-
-if [[ ${ACTIVATE} == true ]]; then
-  if [[ -x /usr/sbin/nginx && -f ${NGINX_CONFIG} ]]; then
-    /usr/sbin/nginx -t
-    /usr/bin/systemctl reload nginx
-  fi
-  /usr/bin/systemctl restart security-alert-platform.service
-fi
-
-echo "Privileged updater installed. Current release: $(/usr/bin/readlink -f -- "${CURRENT}")"
+echo "Privileged updater wiring installed. Current release: $(/usr/bin/readlink -f -- "${CURRENT}")"
+echo "Run /usr/libexec/sec-alert-platform/preflight_linux.sh --https-url https://HOST/api/v1/health before explicitly enabling the watcher."
 echo "The private signing key must remain offline; only the public key was installed."

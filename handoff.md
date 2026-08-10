@@ -1,3 +1,11 @@
+## Stage B deployment materials (2026-08-10, Windows / Asia-Shanghai)
+
+- Scope: deployment-script and documentation hardening only. No installer, remote service, `/etc`, Nginx, systemd, HTTPS, or production upgrade action was run.
+- Added `deploy/upgrade/preflight_linux.sh`. On Linux, it fails closed for missing/symlink/non-root-owned/insecure environment files; validates pinned root-runner paths after application environment files; and runs the systemd, Nginx, HTTPS, service-user, directory, root-runner, and MySQL dump/restore checks.
+- `install_updater.sh` now requires both environment files as `root:root` `0600`/`0640` regular files and installs wiring only. It no longer starts the watcher/timer or restarts the application.
+- Static evidence: `deploy/upgrade/test_preflight_linux_static.ps1` was added and passed on Windows after an observed RED failure before the scripts existed/contained the required trust-boundary checks. `git diff --check` passed.
+- Explicit Linux-only blockers: run `bash -n` with a real Linux bash; run `preflight_linux.sh` against an isolated Linux staging host with a real HTTPS endpoint; exercise `systemd-analyze verify`, `nginx -t`, root/sec-alert filesystem permissions, heartbeat freshness, and a non-destructive MySQL dump/restore drill. Windows results do not imply any of these checks passed.
+
 ## Stage A verification (2026-08-10, Windows / Asia-Shanghai)
 
 - Scope: verification only. No remote upgrade actions were run.
