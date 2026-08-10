@@ -767,10 +767,21 @@ public class SoftwareUpgradeService {
         try {
             Path value = Path.of(configured);
             Path resolved = (value.isAbsolute() ? value : base.resolve(value)).toAbsolutePath().normalize();
-            return resolved.startsWith(base) ? java.util.Optional.of(resolved) : java.util.Optional.empty();
-        } catch (InvalidPathException error) {
+            return resolved.startsWith(base) && resolvesInsideUpgradeRoot(base, resolved)
+                    ? java.util.Optional.of(resolved) : java.util.Optional.empty();
+        } catch (IOException | InvalidPathException error) {
             return java.util.Optional.empty();
         }
+    }
+
+    private boolean resolvesInsideUpgradeRoot(Path base, Path candidate) throws IOException {
+        Path realBase = base.toRealPath();
+        Path existing = candidate;
+        while (!Files.exists(existing, LinkOption.NOFOLLOW_LINKS)) {
+            existing = existing.getParent();
+            if (existing == null) return false;
+        }
+        return existing.toRealPath().startsWith(realBase);
     }
 
     private Path upgradePath(String... names) {

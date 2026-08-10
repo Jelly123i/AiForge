@@ -178,7 +178,7 @@ public class SystemMaintenanceService {
                     result.put("output", "目标端口 " + port + " 可以连接");
                 }
             } else if ("traceroute".equalsIgnoreCase(type)) {
-                result.putAll(traceRoute(target));
+                result.putAll(traceRoute(address.getHostAddress()));
             } else {
                 result.putAll(execPing(address.getHostAddress()));
             }

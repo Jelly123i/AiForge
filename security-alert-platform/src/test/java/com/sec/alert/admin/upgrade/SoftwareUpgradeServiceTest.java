@@ -12,6 +12,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Files;
+import java.nio.file.FileSystemException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -143,6 +144,44 @@ class SoftwareUpgradeServiceTest {
         properties.setVersionFile(externalVersion.toString());
 
         assertEquals("V1.0.0", service.currentVersion());
+    }
+
+    @Test
+    void heartbeatConfiguredThroughSymlinkedParentOutsideUpgradeRootFailsClosed() throws Exception {
+        Path externalDirectory = temporaryDirectory.resolve("external-heartbeat");
+        Files.createDirectories(externalDirectory);
+        objectMapper.writeValue(externalDirectory.resolve("runner-heartbeat.json").toFile(), Map.of(
+                "schemaVersion", 1,
+                "runner", "untrusted-runner",
+                "at", java.time.Instant.now().toString()));
+        Path link = temporaryDirectory.resolve("maintenance/upgrade/external-link");
+        createDirectoryLink(link, externalDirectory);
+        try {
+            properties.setHeartbeatFile(link.resolve("runner-heartbeat.json").toString());
+
+            Map<String, Object> capabilities = service.capabilities();
+
+            assertEquals(Boolean.FALSE, capabilities.get("runnerReady"));
+            assertEquals(null, capabilities.get("runnerHeartbeatAt"));
+        } finally {
+            removeDirectoryLink(link);
+        }
+    }
+
+    @Test
+    void versionConfiguredThroughSymlinkedParentOutsideUpgradeRootFailsClosed() throws Exception {
+        Path externalDirectory = temporaryDirectory.resolve("external-version");
+        Files.createDirectories(externalDirectory);
+        Files.writeString(externalDirectory.resolve("version.txt"), "V9.9.9");
+        Path link = temporaryDirectory.resolve("maintenance/upgrade/external-link");
+        createDirectoryLink(link, externalDirectory);
+        try {
+            properties.setVersionFile(link.resolve("version.txt").toString());
+
+            assertEquals("V1.0.0", service.currentVersion());
+        } finally {
+            removeDirectoryLink(link);
+        }
     }
 
     @Test
@@ -495,6 +534,28 @@ class SoftwareUpgradeServiceTest {
                 "schemaVersion", 1,
                 "runner", "sec-alert-updater",
                 "at", at.toString()));
+    }
+
+    private void createDirectoryLink(Path link, Path target) throws Exception {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (FileSystemException linkError) {
+            if (!System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("windows")) throw linkError;
+            Process process = new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), target.toString()).start();
+            assertTrue(process.waitFor(5, TimeUnit.SECONDS));
+            assertEquals(0, process.exitValue());
+        }
+    }
+
+    private void removeDirectoryLink(Path link) throws Exception {
+        if (!Files.exists(link, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return;
+        if (System.getProperty("os.name").toLowerCase(java.util.Locale.ROOT).contains("windows")) {
+            Process process = new ProcessBuilder("cmd", "/c", "rmdir", link.toString()).start();
+            assertTrue(process.waitFor(5, TimeUnit.SECONDS));
+            assertEquals(0, process.exitValue());
+        } else {
+            Files.delete(link);
+        }
     }
 
     private void assertPackageDeletionBlocked() {

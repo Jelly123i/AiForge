@@ -5,6 +5,8 @@ import com.sec.alert.alert.repository.AlertRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -15,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 class SystemMaintenanceServiceTest {
 
@@ -68,6 +71,26 @@ class SystemMaintenanceServiceTest {
 
         assertEquals(Boolean.FALSE, result.get("success"));
         assertEquals("服务器未安装 ping 工具或无法执行", result.get("output"));
+    }
+
+    @Test
+    void tracerouteUsesResolvedNumericAddressAndMasksFailureOutput() {
+        FakeDiagnosticService service = new FakeDiagnosticService(
+                new SystemMaintenanceService.DiagnosticCommandResult(
+                        SystemMaintenanceService.DiagnosticCommandStatus.FAILED,
+                        "java.lang.IllegalStateException: secret=do-not-log"));
+
+        try (var files = mockStatic(Files.class)) {
+            files.when(() -> Files.isExecutable(Path.of("/usr/bin/tracepath"))).thenReturn(true);
+
+            Map<String, Object> result = service.diagnose("traceroute", "localhost", null);
+
+            assertEquals(Boolean.FALSE, result.get("success"));
+            assertEquals("路由跟踪失败", result.get("output"));
+            assertFalse(String.valueOf(result.get("output")).contains("secret"));
+        }
+        assertEquals(List.of(List.of("/usr/bin/tracepath", "-m", "12", "127.0.0.1")), service.commands());
+        assertEquals(List.of(12L), service.timeouts());
     }
 
     private static final class FakeDiagnosticService extends SystemMaintenanceService {
