@@ -3,6 +3,9 @@ $ErrorActionPreference = 'Stop'
 $installer = Get-Content -Raw (Join-Path $PSScriptRoot 'install_updater.sh')
 $preflightPath = Join-Path $PSScriptRoot 'preflight_linux.sh'
 $readme = Get-Content -Raw (Join-Path $PSScriptRoot 'README.md')
+$upgradeEnvTemplate = Get-Content -Raw (Join-Path $PSScriptRoot 'upgrade.env.example')
+$updaterUnit = Get-Content -Raw (Join-Path $PSScriptRoot '..\systemd\security-alert-updater.service')
+$heartbeatUnit = Get-Content -Raw (Join-Path $PSScriptRoot '..\systemd\security-alert-updater-heartbeat.service')
 
 function Assert-Contains([string]$Text, [string]$Needle, [string]$Message) {
     if (-not $Text.Contains($Needle)) {
@@ -33,6 +36,17 @@ Assert-Contains $readme 'sudo install -d -o root -g root -m 0755 /etc/sec-alert-
 Assert-Contains $readme 'sudo systemctl enable --now security-alert-updater.path' 'Documentation must provide the explicit watcher enable command.'
 Assert-Contains $readme 'sudo systemctl enable --now security-alert-updater-heartbeat.timer' 'Documentation must provide the explicit heartbeat timer enable command.'
 Assert-Contains $readme '/api/v1/system/maintenance/upgrade/capabilities' 'Documentation must close the loop with the authenticated application capability check.'
+foreach ($pinnedKey in @(
+    'UPGRADE_QUEUE_DIR=', 'UPGRADE_PACKAGE_DIR=', 'UPGRADE_STATE_DIR=',
+    'UPGRADE_WORK_DIR=', 'UPGRADE_INSTALL_ROOT=', 'UPGRADE_RELEASES_DIR=',
+    'UPGRADE_PUBLIC_KEY=', 'UPGRADE_LOCK_FILE=', 'UPGRADE_START_TOKEN=',
+    'UPGRADE_TRAFFIC_BLOCK_FILE=', 'UPGRADE_AUDIT_LOG=', 'UPGRADE_VERSION_FILE=',
+    'UPGRADE_HEARTBEAT_FILE=', 'UPGRADE_DATABASE_BACKUP_DIR=', 'UPGRADE_SERVICE_NAME='
+)) {
+    Assert-NotContains $upgradeEnvTemplate $pinnedKey 'The root-owned environment template must not redefine a unit-pinned value.'
+}
+Assert-NotContains $updaterUnit 'later assignments win' 'Unit comments must not rely on environment-file precedence.'
+Assert-NotContains $heartbeatUnit 'critical paths last' 'Unit comments must not rely on environment-file precedence.'
 
 if (-not (Test-Path -LiteralPath $preflightPath -PathType Leaf)) {
     throw "Linux preflight script is missing: $preflightPath"
@@ -56,10 +70,17 @@ foreach ($requiredCheck in @(
     'systemctl show --property=User --value "${unit}"',
     'EnvironmentFiles',
     'ExecStart',
+    'check_environment_files',
+    'check_exec_start',
+    'must not define pinned upgrade key',
+    'Environment=UPGRADE_LOCK_FILE=/run/sec-alert-updater/upgrade.lock',
+    'Environment=UPGRADE_DATABASE_BACKUP_DIR=/var/lib/sec-alert-updater/database-backups',
     'multiple effective setting',
     'MYSQL_PORT must be a decimal port in range 1-65535',
     'MYSQL_HOST=$(read_env_value MYSQL_HOST)',
     'MYSQL_PORT=$(read_env_value MYSQL_PORT)',
+    'must have exactly one assignment',
+    'value=${value:1:${#value}-2}',
     'sudo systemctl enable --now security-alert-updater.path',
     'sudo systemctl enable --now security-alert-updater-heartbeat.timer'
 )) {

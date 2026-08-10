@@ -27,7 +27,31 @@ readonly -a PINNED_UPGRADE_ENV=(
   'Environment=UPGRADE_INSTALL_ROOT=/opt/sec-alert-platform'
   'Environment=UPGRADE_RELEASES_DIR=/opt/sec-alert-platform/releases'
   'Environment=UPGRADE_PUBLIC_KEY=/etc/sec-alert-platform/upgrade-public.pem'
+  'Environment=UPGRADE_LOCK_FILE=/run/sec-alert-updater/upgrade.lock'
+  'Environment=UPGRADE_START_TOKEN=/run/sec-alert-updater/platform-start.token'
+  'Environment=UPGRADE_TRAFFIC_BLOCK_FILE=/var/lib/sec-alert-upgrade-gate/traffic-block'
+  'Environment=UPGRADE_AUDIT_LOG=/var/log/sec-alert-updater/audit.jsonl'
+  'Environment=UPGRADE_VERSION_FILE=/var/lib/sec-alert-platform/maintenance/upgrade/installed-version.json'
+  'Environment=UPGRADE_HEARTBEAT_FILE=/var/lib/sec-alert-platform/maintenance/upgrade/runner-heartbeat.json'
+  'Environment=UPGRADE_DATABASE_BACKUP_DIR=/var/lib/sec-alert-updater/database-backups'
   'Environment=UPGRADE_SERVICE_NAME=security-alert-platform.service'
+)
+readonly -a PINNED_UPGRADE_KEYS=(
+  UPGRADE_QUEUE_DIR
+  UPGRADE_PACKAGE_DIR
+  UPGRADE_STATE_DIR
+  UPGRADE_WORK_DIR
+  UPGRADE_INSTALL_ROOT
+  UPGRADE_RELEASES_DIR
+  UPGRADE_PUBLIC_KEY
+  UPGRADE_LOCK_FILE
+  UPGRADE_START_TOKEN
+  UPGRADE_TRAFFIC_BLOCK_FILE
+  UPGRADE_AUDIT_LOG
+  UPGRADE_VERSION_FILE
+  UPGRADE_HEARTBEAT_FILE
+  UPGRADE_DATABASE_BACKUP_DIR
+  UPGRADE_SERVICE_NAME
 )
 
 usage() {
@@ -78,6 +102,58 @@ check_root_executable() {
   fi
 }
 
+trim_whitespace() {
+  local value=$1
+  value=${value#"${value%%[![:space:]]*}"}
+  value=${value%"${value##*[![:space:]]}"}
+  printf '%s' "${value}"
+}
+
+check_no_pinned_upgrade_keys() {
+  local file=$1 key
+  for key in "${PINNED_UPGRADE_KEYS[@]}"; do
+    if /usr/bin/grep -qE "^[[:space:]]*(export[[:space:]]+)?${key}[[:space:]]*=" "${file}"; then
+      fail "environment file must not define pinned upgrade key ${key}: ${file}"
+    fi
+  done
+}
+
+check_environment_files() {
+  local environment_files=$1 entry main_count=0 upgrade_count=0
+  local -a entries=()
+  read -r -a entries <<< "${environment_files}"
+  for entry in "${entries[@]}"; do
+    case ${entry} in
+      "${MAIN_ENV}") ((main_count += 1)) ;;
+      "${UPGRADE_ENV}") ((upgrade_count += 1)) ;;
+    esac
+  done
+  [[ ${main_count} -eq 1 && ${upgrade_count} -eq 1 ]] || fail 'root runner must have exactly one expected environment-file entry'
+}
+
+check_exec_start() {
+  local exec_start=$1 expected_args=$2 segment
+  local path_count=0 args_count=0
+  local -a segments=()
+  IFS=';' read -r -a segments <<< "${exec_start}"
+  for segment in "${segments[@]}"; do
+    segment=${segment#\{}
+    segment=${segment%\}}
+    segment=$(trim_whitespace "${segment}")
+    case ${segment} in
+      path=*)
+        [[ ${segment} == 'path=/usr/bin/python3' ]] || fail "root runner binary is overridden or unpinned: ${segment}"
+        ((path_count += 1))
+        ;;
+      argv[]=*)
+        [[ ${segment} == "argv[]=/usr/bin/python3 ${expected_args}" ]] || fail "root runner arguments are overridden or unpinned: ${segment}"
+        ((args_count += 1))
+        ;;
+    esac
+  done
+  [[ ${path_count} -eq 1 && ${args_count} -eq 1 ]] || fail 'root runner must have exactly one expected ExecStart path and argv entry'
+}
+
 check_effective_environment_setting() {
   local environment=$1 expected=$2 key item matched=''
   local -a settings=()
@@ -101,17 +177,32 @@ check_unit_effective() {
   environment_files=$(/usr/bin/systemctl show --property=EnvironmentFiles --value "${unit}") || fail "unable to inspect effective systemd environment files: ${unit}"
   environment=$(/usr/bin/systemctl show --property=Environment --value "${unit}") || fail "unable to inspect effective systemd environment: ${unit}"
   [[ ${user} == root && ${group} == root ]] || fail "root runner unit must effectively run as root: ${unit}"
-  [[ ${exec_start} == *'path=/usr/bin/python3 '* && ${exec_start} == *"argv[]=/usr/bin/python3 ${expected_args} "* ]] || fail "root runner command is overridden or unpinned: ${unit}"
-  [[ ${environment_files} == *"${MAIN_ENV}"* && ${environment_files} == *"${UPGRADE_ENV}"* ]] || fail "root runner environment files are overridden or missing: ${unit}"
+  check_exec_start "${exec_start}" "${expected_args}"
+  check_environment_files "${environment_files}"
   for pinned in "${PINNED_UPGRADE_ENV[@]}"; do
     check_effective_environment_setting "${environment}" "${pinned#Environment=}"
   done
 }
 
 read_env_value() {
-  local key=$1 line value
-  line=$(/usr/bin/grep -E "^${key}=" "${MAIN_ENV}" | /usr/bin/tail -n 1 || true)
-  value=${line#*=}
+  local key=$1 line value assignment_count
+  assignment_count=$(/usr/bin/grep -cE "^[[:space:]]*${key}[[:space:]]*=" "${MAIN_ENV}" || true)
+  [[ ${assignment_count} -eq 1 ]] || fail "${key} must have exactly one assignment"
+  line=$(/usr/bin/grep -E "^[[:space:]]*${key}[[:space:]]*=" "${MAIN_ENV}")
+  value=$(trim_whitespace "${line#*=}")
+  case ${value} in
+    \"*\")
+      [[ ${#value} -ge 2 && ${value: -1} == '"' ]] || fail "${key} has unbalanced quotes"
+      value=${value:1:${#value}-2}
+      ;;
+    \'*\')
+      [[ ${#value} -ge 2 && ${value: -1} == "'" ]] || fail "${key} has unbalanced quotes"
+      value=${value:1:${#value}-2}
+      ;;
+    \"*|\'*|*\"|*\')
+      fail "${key} has unbalanced quotes"
+      ;;
+  esac
   [[ -n ${value//[[:space:]]/} ]] || fail "${key} must not be empty"
   printf '%s' "${value}"
 }
@@ -134,6 +225,8 @@ done
 
 check_root_file "${MAIN_ENV}" 'main environment'
 check_root_file "${UPGRADE_ENV}" 'upgrade environment'
+check_no_pinned_upgrade_keys "${MAIN_ENV}"
+check_no_pinned_upgrade_keys "${UPGRADE_ENV}"
 check_root_executable "${RUNNER}"
 check_directory "${QUEUE_DIR}" sec-alert:sec-alert 750
 check_directory "${PACKAGE_DIR}" sec-alert:sec-alert 750

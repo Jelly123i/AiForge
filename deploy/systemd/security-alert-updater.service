@@ -10,11 +10,10 @@ StartLimitBurst=3
 Type=oneshot
 User=root
 Group=root
-# EnvironmentFile directives come FIRST: in systemd, later assignments win, so
-# the pinned Environment= paths below cannot be overridden by env files that
-# the application user is allowed to read or influence (e.g. MySQL settings in
-# /etc/sec-alert-platform.env). Operational toggles (database backup, timeouts)
-# intentionally remain configurable via the root-owned upgrade.env only.
+# The preflight rejects every unit-pinned UPGRADE_* key in both environment
+# files, so this trust boundary does not depend on EnvironmentFile precedence.
+# Only operational toggles (database backup, timeouts) remain configurable via
+# the root-owned upgrade.env file.
 EnvironmentFile=-/etc/sec-alert-platform.env
 EnvironmentFile=-/etc/sec-alert-platform/upgrade.env
 Environment=UPGRADE_QUEUE_DIR=/var/lib/sec-alert-platform/maintenance/upgrade/jobs

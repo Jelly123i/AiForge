@@ -145,8 +145,9 @@ chmod 600 upgrade-signing-private.pem
 
    主环境文件必须提供非空的 `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_DATABASE`、
    `MYSQL_USER`、`MYSQL_PASSWORD`；端口必须为 `1` 到 `65535`。模板仅是受控初始
-   值，按审批后的生产值修改后仍保持 root-only。固定 runner 命令和
-   `UPGRADE_*_DIR` 路径由 root unit 在环境文件之后重新固定，应用环境不能覆盖。
+   值，按审批后的生产值修改后仍保持 root-only。不得在任一环境文件中定义固定的
+   `UPGRADE_*` 路径或服务键；root unit、预检和安装资产共同拥有这些值，预检不依赖
+   `EnvironmentFile` 的覆盖顺序。
 
 4. 安装执行器。若尚无 `current`，脚本会把现有 legacy JAR/Web 复制为 root-owned
    bootstrap release，再原子建立 `current`；该脚本只安装验证/服务 wiring，不启动
@@ -347,7 +348,7 @@ readlink -f /opt/sec-alert-platform/current
 
 Windows 的 PowerShell 静态检查只能验证仓库文本和 Python 语法，不能替代 Linux 上的 root、systemd、Nginx、HTTPS、文件权限或 MySQL 恢复验收。必须在与生产同构的 Linux 预发布环境完成以下步骤；本仓库中的安装脚本不启动 watcher、不重启应用，也不会执行升级包。
 
-1. 在安装前由 root 创建两个真实文件（不能是 symlink），并限制为 `root:root` 的 `0600` 或 `0640`：`/etc/sec-alert-platform.env` 和 `/etc/sec-alert-platform/upgrade.env`。任一文件缺失、属主错误、为符号链接，或有超出该模式的组/其他用户写权限时，安装和预检都会拒绝继续。不要把固定的 runner 命令或 `UPGRADE_*_DIR` 路径交给应用环境文件控制：root systemd unit 会在读取环境文件后再次固定这些值。
+1. 在安装前由 root 创建两个真实文件（不能是 symlink），并限制为 `root:root` 的 `0600` 或 `0640`：`/etc/sec-alert-platform.env` 和 `/etc/sec-alert-platform/upgrade.env`。任一文件缺失、属主错误、为符号链接，或有超出该模式的组/其他用户写权限时，安装和预检都会拒绝继续。不得在任一环境文件中定义 unit 固定的 `UPGRADE_*` 路径或服务键；预检会检查 systemd 生效属性和环境文件本身，不依赖覆盖顺序。
 2. 执行安装脚本后，使用实际的 HTTPS 健康地址运行预检：
 
    ```bash

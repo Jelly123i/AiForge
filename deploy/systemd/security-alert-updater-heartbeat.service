@@ -9,8 +9,8 @@ StartLimitBurst=3
 Type=oneshot
 User=root
 Group=root
-# Same trust model as security-alert-updater.service: env files first, pinned
-# critical paths last so application-influenced files cannot redirect them.
+# Preflight rejects every unit-pinned UPGRADE_* key in both environment files,
+# so the heartbeat runner trust boundary does not depend on file precedence.
 EnvironmentFile=-/etc/sec-alert-platform.env
 EnvironmentFile=-/etc/sec-alert-platform/upgrade.env
 Environment=UPGRADE_QUEUE_DIR=/var/lib/sec-alert-platform/maintenance/upgrade/jobs
