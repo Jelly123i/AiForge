@@ -187,6 +187,7 @@ chmod 600 upgrade-signing-private.pem
 ```bash
 python3 deploy/upgrade/create_upgrade_package.py \
   --backend security-alert-platform/target/security-alert-platform.jar \
+  --current-backend /secure-transfer/current-security-alert-platform.jar \
   --web-dir alert-web/dist \
   --private-key /offline/upgrade-signing-private.pem \
   --version V1.1.0 \
@@ -202,11 +203,19 @@ python3 deploy/upgrade/create_upgrade_package.py \
 `DELETE`，路径必须是无反斜线、空段、`.` 或 `..` 的 POSIX 相对路径，摘要为 1～500
 字符。完整变更清单进入被 Ed25519 签名的 `manifest.json`，用于上传预检、审批展示与审计。
 
-制包脚本会扫描后端 JAR 的 `BOOT-INF/classes/db/migration/V*.sql`。一旦发现 Flyway
-迁移，`databaseMigration` 会被自动强制为 `true`，开发者不能通过省略参数绕过备份；
-root runner 验签/验哈希后还会对 JAR 独立重扫，若发现迁移而签名清单声明为 false 会
-拒绝执行。对于不位于该标准目录、但启动时仍会改库的受控迁移，制包时必须显式添加
-`--database-migration`。不要为了通过预检而给无迁移版本误加此标志。
+制包脚本和 root runner 都会扫描后端 JAR 的
+`BOOT-INF/classes/db/migration/V*.sql` 与 `R__*.sql`，逐项校验大小、重复和截断，
+并按路径和 SHA-256 比较迁移清单。制包时应使用 `--current-backend` 传入当前生产
+JAR；候选 JAR 相对该基线的任一新增、修改或删除都会把签名清单中的
+`databaseMigration` 设为 `true`。root runner 会在验签/验哈希后对活动 release 的 JAR
+重新计算同一差异；若存在迁移变化而签名清单声明为 false，则拒绝执行。
+
+未提供 `--current-backend` 时，制包器会保守地把 `databaseMigration` 设为 `true`，
+不会把可能包含迁移变化的包标记为安全；显式提供但不可读的基线 JAR 会被拒绝。活动
+release 缺少基线时，root runner 将其视为空基线，因此不接受迁移变化却声明为 false
+的包；活动基线不可读时则保守地拒绝该包。只有基线比较证明迁移清单无变化时，单纯后端变更才可以保持
+`databaseMigration=false`。对于不位于该标准目录、但启动时仍会改库的受控迁移，制包时
+必须显式添加 `--database-migration`。不要为了通过预检而给无迁移版本误加此标志。
 
 脚本拒绝覆盖已有输出、Web 符号链接和权限过宽的私钥，签名后还会用派生公钥做一次
 反向验签。记录输出的 `packageId`、整个 ZIP 的 SHA-256 和制品归档位置。
