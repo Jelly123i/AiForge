@@ -18,6 +18,23 @@
       title="平台未配置升级包发布公钥"
       description="已禁用上传与执行；请先在生产服务器配置 Ed25519 可信发布公钥。"
     />
+    <el-alert
+      v-if="onlineUpgradeState.disabled"
+      class="reconnect-alert"
+      type="info"
+      :closable="false"
+      show-icon
+      title="在线升级不可用"
+      :description="onlineUpgradeState.message"
+    />
+    <el-alert
+      v-if="pollingFeedback"
+      class="reconnect-alert"
+      type="warning"
+      :closable="false"
+      show-icon
+      :title="pollingFeedback"
+    />
 
     <div class="upgrade-layout">
       <MaintenanceSection title="上传升级包" subtitle="SIGNED SOFTWARE PACKAGE">
@@ -237,6 +254,10 @@ import {
   uploadUpgradePackage
 } from '../../api/system'
 import MaintenanceSection from './MaintenanceSection.vue'
+import {
+  getCompatibilityState, getOnlineUpgradeState, getRequestFailureState,
+  isPreflightExecutionAllowed
+} from './upgradeState.js'
 
 const props = defineProps({ status: { type: Object, default: () => ({}) } })
 const emit = defineEmits(['refresh-status', 'running-change'])
@@ -272,26 +293,25 @@ let pollTimer
 let reloadTimer
 let pollInFlight = false
 let disposed = false
+let pollingStopped = false
+const upgradeRequestControllers = new Map()
+const UPGRADE_REQUEST_TIMEOUT = 15000
 
 const preflight = reactive({ visible: false, loading: false, error: '', package: null, result: null, checks: [], reason: '', changeTicket: '' })
 const confirmation = reactive({ visible: false, loading: false, type: '', title: '', warning: '', phrase: '', target: null, password: '', confirmation: '', reason: '', changeTicket: '' })
+const pollingFeedback = ref('')
 
 const maxPackageSize = computed(() => Number(capabilities.maxPackageBytes || capabilities.maxPackageSizeBytes || capabilities.maxUploadBytes || 2 * 1024 ** 3))
 const signatureRequired = computed(() => capabilities.signatureRequired !== false)
 const rollbackSupported = computed(() => capabilities.rollbackSupported !== false)
 const packageVerificationReady = computed(() => capabilities.enabled !== false && (!signatureRequired.value || capabilities.publicKeyConfigured !== false))
+const onlineUpgradeState = computed(() => getOnlineUpgradeState(capabilities))
 const environmentName = computed(() => capabilities.environmentName || capabilities.environment || props.status.environment || '当前管理节点')
 const activeJob = computed(() => upgradeJobs.value.find(item => ACTIVE_STATES.has(jobStatus(item))) || (jobDetail.value && ACTIVE_STATES.has(jobStatus(jobDetail.value)) ? jobDetail.value : null))
 const upgradeLocked = computed(() => Boolean(activeJob.value))
 const shownJob = computed(() => jobDetail.value || activeJob.value || upgradeJobs.value[0] || null)
 const preflightCurrentVersion = computed(() => preflight.result?.currentVersion || preflight.result?.fromVersion || capabilities.currentVersion || props.status.productVersion || '--')
-const preflightPassed = computed(() => {
-  if (preflight.loading || preflight.error || !preflight.result) return false
-  if (preflight.result.passed === false || preflight.result.success === false || preflight.result.ready === false) return false
-  if (preflight.checks.some(item => checkStatus(item) === 'FAIL')) return false
-  if (preflight.result.passed === true || preflight.result.success === true || preflight.result.ready === true) return true
-  return preflight.checks.length > 0 && preflight.checks.every(item => ['PASS', 'WARN'].includes(checkStatus(item)))
-})
+const preflightPassed = computed(() => isPreflightExecutionAllowed(preflight))
 const confirmationReady = computed(() => {
   if (!confirmation.password || confirmation.confirmation !== confirmation.phrase) return false
   if (confirmation.type === 'execute') return Boolean(confirmation.reason.trim() && confirmation.changeTicket.trim())
@@ -343,12 +363,7 @@ function signatureMeta(row) {
 }
 
 function compatibilityMeta(row) {
-  const compatible = row?.compatible ?? row?.compatibility?.compatible
-  const status = String(row?.compatibilityStatus || row?.compatibility?.status || '').toUpperCase()
-  if (compatible === false || ['INCOMPATIBLE', 'FAIL', 'FAILED'].includes(status)) return { label: '不兼容', type: 'danger' }
-  // 兼容性只以生产预检结论为准；包元数据的 VERIFIED 仅代表签名/哈希通过，不代表兼容
-  if (compatible === true || ['COMPATIBLE', 'PASS', 'PASSED'].includes(status)) return { label: '兼容', type: 'success' }
-  return { label: '待预检', type: 'info' }
+  return getCompatibilityState(row)
 }
 
 function packageSigner(row) { return row?.signer || row?.publisher || row?.signature?.signer || row?.signature?.subject || '--' }
@@ -395,9 +410,38 @@ function normalizeChecks(result) {
   return Object.entries(checks).map(([code, value]) => typeof value === 'object' ? { code, ...value } : { code, passed: Boolean(value) })
 }
 
+function startTimedUpgradeRequest(key) {
+  upgradeRequestControllers.get(key)?.abort()
+  const controller = new AbortController()
+  upgradeRequestControllers.set(key, controller)
+  return { controller, config: { signal: controller.signal, timeout: UPGRADE_REQUEST_TIMEOUT } }
+}
+
+function finishTimedUpgradeRequest(key, controller) {
+  if (upgradeRequestControllers.get(key) === controller) upgradeRequestControllers.delete(key)
+}
+
+function handleUpgradeRequestFailure(error, operation) {
+  const failure = getRequestFailureState(error, operation)
+  if (!failure) return false
+  pollingStopped = pollingStopped || failure.stopPolling
+  clearInterval(pollTimer)
+  pollTimer = null
+  if (!disposed) pollingFeedback.value = failure.message
+  return true
+}
+
 async function loadCapabilities(silent = false) {
-  const result = await getUpgradeCapabilities({ silent })
-  Object.assign(capabilities, result || {})
+  const { controller, config } = startTimedUpgradeRequest('capabilities')
+  try {
+    const result = await getUpgradeCapabilities({ silent, ...config })
+    Object.assign(capabilities, result || {})
+  } catch (error) {
+    handleUpgradeRequestFailure(error, '获取升级能力')
+    throw error
+  } finally {
+    finishTimedUpgradeRequest('capabilities', controller)
+  }
 }
 
 async function loadPackages(silent = false) {
@@ -469,14 +513,18 @@ async function openPreflight(row) {
   if (upgradeLocked.value) return ElMessage.warning('已有升级任务在执行，请等待任务结束')
   if (!packageVerificationReady.value) return ElMessage.error('升级包验签能力未就绪')
   Object.assign(preflight, { visible: true, loading: true, error: '', package: row, result: null, checks: [], reason: '', changeTicket: '' })
+  const { controller, config } = startTimedUpgradeRequest('preflight')
   try {
-    const result = await getUpgradePackagePreflight(packageId(row))
+    const result = await getUpgradePackagePreflight(packageId(row), { silent: true, ...config })
     preflight.result = result || {}
     preflight.checks = normalizeChecks(result)
   } catch (error) {
-    preflight.error = error.response?.data?.message || error.message || '生产预检失败'
+    const failure = getRequestFailureState(error, '生产预检请求')
+    if (failure) handleUpgradeRequestFailure(error, '生产预检请求')
+    preflight.error = failure?.message || error.response?.data?.message || error.message || '生产预检失败'
   } finally {
     preflight.loading = false
+    finishTimedUpgradeRequest('preflight', controller)
   }
 }
 
@@ -657,29 +705,43 @@ async function handleTerminalTransition(job, statusCode) {
   }
 }
 
-async function loadJobDetail(id, silent = true) {
+async function loadJobDetail(id, silent = true, config = {}) {
   if (!id) return
-  const detail = await getUpgradeJob(id, { silent })
-  jobDetail.value = detail
-  const index = upgradeJobs.value.findIndex(item => jobId(item) === id)
-  if (index >= 0) upgradeJobs.value.splice(index, 1, { ...upgradeJobs.value[index], ...detail })
-  observeJob(detail)
+  const timedRequest = config.signal ? null : startTimedUpgradeRequest('jobs')
+  const requestConfig = timedRequest?.config || config
+  try {
+    const detail = await getUpgradeJob(id, { silent, ...requestConfig })
+    jobDetail.value = detail
+    const index = upgradeJobs.value.findIndex(item => jobId(item) === id)
+    if (index >= 0) upgradeJobs.value.splice(index, 1, { ...upgradeJobs.value[index], ...detail })
+    observeJob(detail)
+  } catch (error) {
+    handleUpgradeRequestFailure(error, '升级状态请求')
+    throw error
+  } finally {
+    if (timedRequest) finishTimedUpgradeRequest('jobs', timedRequest.controller)
+  }
 }
 
 async function loadJobs(silent = true) {
   jobsLoading.value = !silent
+  const { controller, config } = startTimedUpgradeRequest('jobs')
   try {
-    const result = await getUpgradeJobs({ silent })
+    const result = await getUpgradeJobs({ silent, ...config })
     const next = unwrapList(result, 'jobs')
     upgradeJobs.value = next
     next.forEach(observeJob)
     const active = next.find(item => ACTIVE_STATES.has(jobStatus(item)))
     if (active) selectedJobId.value = jobId(active)
     else if (!selectedJobId.value || !next.some(item => jobId(item) === selectedJobId.value)) selectedJobId.value = jobId(next[0])
-    if (selectedJobId.value) await loadJobDetail(selectedJobId.value, silent)
+    if (selectedJobId.value) await loadJobDetail(selectedJobId.value, silent, config)
     else jobDetail.value = null
+  } catch (error) {
+    handleUpgradeRequestFailure(error, '升级状态请求')
+    throw error
   } finally {
     jobsLoading.value = false
+    finishTimedUpgradeRequest('jobs', controller)
   }
 }
 
@@ -691,6 +753,7 @@ async function pollUpgradeState(silent = true) {
     reconnecting.value = false
     reconnectAttempts.value = 0
   } catch (error) {
+    if (getRequestFailureState(error, '升级状态请求')) return
     if (upgradeLocked.value || reconnecting.value) {
       reconnecting.value = true
       reconnectAttempts.value += 1
@@ -716,7 +779,7 @@ function reloadApplication() {
 onMounted(async () => {
   const results = await Promise.allSettled([loadCapabilities(), loadPackages(), loadJobs(false)])
   if (results.every(item => item.status === 'rejected')) ElMessage.error('升级模块暂时不可用')
-  if (!disposed) pollTimer = setInterval(() => { void pollUpgradeState(true) }, 3000)
+  if (!disposed && !pollingStopped) pollTimer = setInterval(() => { void pollUpgradeState(true) }, 3000)
 })
 
 onBeforeUnmount(() => {
@@ -724,6 +787,8 @@ onBeforeUnmount(() => {
   clearInterval(pollTimer)
   clearTimeout(reloadTimer)
   uploadController?.abort()
+  upgradeRequestControllers.forEach(controller => controller.abort())
+  upgradeRequestControllers.clear()
 })
 </script>
 

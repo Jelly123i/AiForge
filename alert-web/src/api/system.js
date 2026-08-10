@@ -1,22 +1,25 @@
 import request from '../utils/request'
+const UPGRADE_REQUEST_TIMEOUT = 15000
+const withUpgradeRequestTimeout = (config = {}) => ({ timeout: UPGRADE_REQUEST_TIMEOUT, ...config })
+
 export const getSystemHealth = () => request.get('/health')
 export const getMaintenanceStatus = (config = {}) => request.get('/system/maintenance/status', config)
 export const getMaintenanceSettings = () => request.get('/system/maintenance/settings')
 export const updateMaintenanceSettings = data => request.put('/system/maintenance/settings', data)
 export const getCleanupAnalysis = () => request.get('/system/maintenance/cleanup/analysis')
 export const runDiagnostic = data => request.post('/system/maintenance/diagnostic', data)
-export const getUpgradeCapabilities = (config = {}) => request.get('/system/maintenance/upgrade/capabilities', config)
+export const getUpgradeCapabilities = (config = {}) => request.get('/system/maintenance/upgrade/capabilities', withUpgradeRequestTimeout(config))
 export const uploadUpgradePackage = (file, config = {}) => {
   const data = new FormData()
   data.append('file', file)
   return request.post('/system/maintenance/upgrade/package', data, { timeout: 0, ...config })
 }
 export const getUpgradePackages = (config = {}) => request.get('/system/maintenance/upgrade/packages', config)
-export const getUpgradePackagePreflight = (id, config = {}) => request.get(`/system/maintenance/upgrade/package/${encodeURIComponent(id)}/preflight`, config)
+export const getUpgradePackagePreflight = (id, config = {}) => request.get(`/system/maintenance/upgrade/package/${encodeURIComponent(id)}/preflight`, withUpgradeRequestTimeout(config))
 export const executeOfflineUpgrade = (id, data, config = {}) => request.post(`/system/maintenance/upgrade/package/${encodeURIComponent(id)}/execute`, data, config)
 export const deleteUpgradePackage = (id, data) => request.delete(`/system/maintenance/upgrade/package/${encodeURIComponent(id)}`, { data })
-export const getUpgradeJobs = (config = {}) => request.get('/system/maintenance/upgrade/jobs', config)
-export const getUpgradeJob = (jobId, config = {}) => request.get(`/system/maintenance/upgrade/jobs/${encodeURIComponent(jobId)}`, config)
+export const getUpgradeJobs = (config = {}) => request.get('/system/maintenance/upgrade/jobs', withUpgradeRequestTimeout(config))
+export const getUpgradeJob = (jobId, config = {}) => request.get(`/system/maintenance/upgrade/jobs/${encodeURIComponent(jobId)}`, withUpgradeRequestTimeout(config))
 export const rollbackUpgradeJob = (jobId, data, config = {}) => request.post(`/system/maintenance/upgrade/jobs/${encodeURIComponent(jobId)}/rollback`, data, config)
 export const createDataBackup = () => request.post('/system/maintenance/backup/data')
 export const getDataBackups = () => request.get('/system/maintenance/backup/data')
