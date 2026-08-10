@@ -19,6 +19,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileStore;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -369,12 +371,10 @@ public class SoftwareUpgradeService {
 
     public String currentVersion() {
         List<Path> candidates = new ArrayList<>();
-        if (properties.getVersionFile() != null && !properties.getVersionFile().isBlank()) {
-            candidates.add(Path.of(properties.getVersionFile()).toAbsolutePath().normalize());
-        }
+        configuredUpgradeFile(properties.getVersionFile(), "installed-version.json").ifPresent(candidates::add);
         candidates.add(upgradeRoot().resolve("installed-version.json"));
         for (Path candidate : candidates) {
-            if (!Files.isRegularFile(candidate)) continue;
+            if (!Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) continue;
             try {
                 String content = Files.readString(candidate, StandardCharsets.UTF_8).trim();
                 if (content.startsWith("{")) {
@@ -385,7 +385,7 @@ public class SoftwareUpgradeService {
                     return content;
                 }
             } catch (Exception error) {
-                log.warn("忽略无法读取的版本文件 {}", candidate, error);
+                log.warn("忽略无法读取的升级版本文件");
             }
         }
         return properties.getCurrentVersion();
@@ -397,38 +397,42 @@ public class SoftwareUpgradeService {
         result.put("at", null);
         result.put("ageSeconds", null);
         Path file = heartbeatFile();
+        if (file == null) {
+            log.warn("拒绝不安全的升级执行器心跳文件配置");
+            return result;
+        }
         try {
-            if (!Files.isRegularFile(file)) return result;
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                log.warn("升级执行器心跳文件不可用");
+                return result;
+            }
             Map<String, Object> value = objectMapper.readValue(
                     Files.readString(file, StandardCharsets.UTF_8), new TypeReference<>() {});
             String at = text(value.get("at"));
-            if (at.isBlank()) return result;
+            if (at.isBlank()) {
+                log.warn("升级执行器心跳文件缺少有效 at 字段");
+                return result;
+            }
             long age = Duration.between(Instant.parse(at), Instant.now()).getSeconds();
             result.put("at", at);
             result.put("ageSeconds", age);
             result.put("fresh", age >= 0 && age <= properties.getHeartbeatMaxAgeSeconds());
         } catch (Exception error) {
-            log.debug("升级执行器心跳不可读 {}", file, error);
+            log.warn("升级执行器心跳不可读");
         }
         return result;
     }
 
     private Path heartbeatFile() {
-        String configured = properties.getHeartbeatFile();
-        if (configured != null && !configured.isBlank()) {
-            return Path.of(configured).toAbsolutePath().normalize();
-        }
-        return upgradeRoot().resolve("runner-heartbeat.json");
+        return configuredUpgradeFile(properties.getHeartbeatFile(), "runner-heartbeat.json").orElse(null);
     }
 
     private Map<String, String> installedReleaseInfo() {
         List<Path> candidates = new ArrayList<>();
-        if (properties.getVersionFile() != null && !properties.getVersionFile().isBlank()) {
-            candidates.add(Path.of(properties.getVersionFile()).toAbsolutePath().normalize());
-        }
+        configuredUpgradeFile(properties.getVersionFile(), "installed-version.json").ifPresent(candidates::add);
         candidates.add(upgradeRoot().resolve("installed-version.json"));
         for (Path candidate : candidates) {
-            if (!Files.isRegularFile(candidate)) continue;
+            if (!Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS)) continue;
             try {
                 String content = Files.readString(candidate, StandardCharsets.UTF_8).trim();
                 if (!content.startsWith("{")) continue;
@@ -737,19 +741,44 @@ public class SoftwareUpgradeService {
     }
 
     private Path root() {
-        return Path.of(dataDir).toAbsolutePath().normalize();
+        if (dataDir == null || dataDir.isBlank()) throw new BusinessException(500, "升级数据目录配置无效");
+        try {
+            return Path.of(dataDir).toAbsolutePath().normalize();
+        } catch (InvalidPathException error) {
+            throw new BusinessException(500, "升级数据目录配置无效");
+        }
     }
 
     private Path upgradeRoot() {
-        return root().resolve("upgrade");
+        return upgradePath("upgrade");
     }
 
     private Path packagesDirectory() {
-        return upgradeRoot().resolve("packages");
+        return upgradePath("upgrade", "packages");
     }
 
     private Path jobsDirectory() {
-        return upgradeRoot().resolve("jobs");
+        return upgradePath("upgrade", "jobs");
+    }
+
+    private java.util.Optional<Path> configuredUpgradeFile(String configured, String defaultName) {
+        Path base = upgradeRoot();
+        if (configured == null || configured.isBlank()) return java.util.Optional.of(base.resolve(defaultName));
+        try {
+            Path value = Path.of(configured);
+            Path resolved = (value.isAbsolute() ? value : base.resolve(value)).toAbsolutePath().normalize();
+            return resolved.startsWith(base) ? java.util.Optional.of(resolved) : java.util.Optional.empty();
+        } catch (InvalidPathException error) {
+            return java.util.Optional.empty();
+        }
+    }
+
+    private Path upgradePath(String... names) {
+        Path value = root();
+        for (String name : names) value = value.resolve(name);
+        value = value.normalize();
+        if (!value.startsWith(root())) throw new BusinessException(500, "升级路径配置无效");
+        return value;
     }
 
     private Path packageFile(String packageId) {

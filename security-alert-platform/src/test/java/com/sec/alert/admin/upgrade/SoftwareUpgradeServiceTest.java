@@ -120,6 +120,32 @@ class SoftwareUpgradeServiceTest {
     }
 
     @Test
+    void heartbeatConfiguredOutsideUpgradeRootFailsClosed() throws Exception {
+        Path externalHeartbeat = temporaryDirectory.resolve("external/runner-heartbeat.json");
+        Files.createDirectories(externalHeartbeat.getParent());
+        objectMapper.writeValue(externalHeartbeat.toFile(), Map.of(
+                "schemaVersion", 1,
+                "runner", "untrusted-runner",
+                "at", java.time.Instant.now().toString()));
+        properties.setHeartbeatFile(externalHeartbeat.toString());
+
+        Map<String, Object> capabilities = service.capabilities();
+
+        assertEquals(Boolean.FALSE, capabilities.get("runnerReady"));
+        assertEquals(null, capabilities.get("runnerHeartbeatAt"));
+    }
+
+    @Test
+    void versionConfiguredOutsideUpgradeRootCannotOverrideInstalledVersion() throws Exception {
+        Path externalVersion = temporaryDirectory.resolve("external/version.txt");
+        Files.createDirectories(externalVersion.getParent());
+        Files.writeString(externalVersion, "V9.9.9");
+        properties.setVersionFile(externalVersion.toString());
+
+        assertEquals("V1.0.0", service.currentVersion());
+    }
+
+    @Test
     void orphanedLockFromInterruptedCreateJobIsRecoveredImmediately() throws Exception {
         Path lock = temporaryDirectory.resolve("maintenance/upgrade/active-job.lock");
         Files.createDirectories(lock.getParent());

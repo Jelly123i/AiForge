@@ -21,6 +21,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -45,6 +46,11 @@ import java.util.zip.ZipOutputStream;
 @RequiredArgsConstructor
 public class SystemMaintenanceService {
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final long DIAGNOSTIC_TIMEOUT_SECONDS = 12;
+    private static final int DIAGNOSTIC_OUTPUT_LIMIT = 64 * 1024;
+    private static final String PING_EXECUTABLE = "/usr/bin/ping";
+    private static final String TRACEPATH_EXECUTABLE = "/usr/bin/tracepath";
+    private static final String TRACEROUTE_EXECUTABLE = "/usr/bin/traceroute";
 
     private final ObjectMapper objectMapper;
     private final AlertRepository alertRepository;
@@ -174,9 +180,7 @@ public class SystemMaintenanceService {
             } else if ("traceroute".equalsIgnoreCase(type)) {
                 result.putAll(traceRoute(target));
             } else {
-                boolean reachable = address.isReachable(3000);
-                result.put("success", reachable);
-                result.put("output", reachable ? "目标主机可达" : "目标主机未响应（可能禁用 ICMP）");
+                result.putAll(execPing(address.getHostAddress()));
             }
         } catch (BusinessException error) {
             throw error;
@@ -500,19 +504,62 @@ public class SystemMaintenanceService {
         return result;
     }
 
+    private Map<String, Object> execPing(String target) {
+        DiagnosticCommandResult command = runDiagnosticCommand(
+                List.of(PING_EXECUTABLE, "-c", "4", "-W", "2", target), DIAGNOSTIC_TIMEOUT_SECONDS);
+        return diagnosticResult(command, "目标主机可达", "Ping 探测失败", "Ping 探测超时", "服务器未安装 ping 工具或无法执行");
+    }
+
     private Map<String, Object> traceRoute(String target) {
-        List<String> commands = Files.isExecutable(Path.of("/usr/bin/tracepath"))
-                ? List.of("/usr/bin/tracepath", "-m", "12", target)
-                : List.of("/usr/bin/traceroute", "-m", "12", "-w", "1", target);
-        try {
-            Process process = new ProcessBuilder(commands).redirectErrorStream(true).start();
-            boolean finished = process.waitFor(12, TimeUnit.SECONDS);
-            if (!finished) process.destroyForcibly();
-            String output = new String(process.getInputStream().readNBytes(64 * 1024));
-            return Map.of("success", finished && process.exitValue() == 0, "output", output);
-        } catch (Exception error) {
+        List<String> command;
+        if (Files.isExecutable(Path.of(TRACEPATH_EXECUTABLE))) {
+            command = List.of(TRACEPATH_EXECUTABLE, "-m", "12", target);
+        } else if (Files.isExecutable(Path.of(TRACEROUTE_EXECUTABLE))) {
+            command = List.of(TRACEROUTE_EXECUTABLE, "-m", "12", "-w", "1", target);
+        } else {
             return Map.of("success", false, "output", "服务器未安装路由跟踪工具");
         }
+        return diagnosticResult(runDiagnosticCommand(command, DIAGNOSTIC_TIMEOUT_SECONDS),
+                "路由跟踪完成", "路由跟踪失败", "路由跟踪超时", "服务器未安装路由跟踪工具");
+    }
+
+    private Map<String, Object> diagnosticResult(DiagnosticCommandResult command, String successFallback,
+                                                  String failureMessage, String timeoutMessage, String unavailableMessage) {
+        return switch (command.status()) {
+            case SUCCEEDED -> Map.of("success", true,
+                    "output", command.output().isBlank() ? successFallback : command.output());
+            case TIMED_OUT -> Map.of("success", false, "output", timeoutMessage);
+            case UNAVAILABLE -> Map.of("success", false, "output", unavailableMessage);
+            default -> Map.of("success", false, "output", failureMessage);
+        };
+    }
+
+    protected DiagnosticCommandResult runDiagnosticCommand(List<String> command, long timeoutSeconds) {
+        try {
+            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+            boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                process.waitFor(1, TimeUnit.SECONDS);
+                return new DiagnosticCommandResult(DiagnosticCommandStatus.TIMED_OUT, "");
+            }
+            String output = new String(process.getInputStream().readNBytes(DIAGNOSTIC_OUTPUT_LIMIT), StandardCharsets.UTF_8).trim();
+            return new DiagnosticCommandResult(
+                    process.exitValue() == 0 ? DiagnosticCommandStatus.SUCCEEDED : DiagnosticCommandStatus.FAILED,
+                    output);
+        } catch (java.io.IOException error) {
+            return new DiagnosticCommandResult(DiagnosticCommandStatus.UNAVAILABLE, "");
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            return new DiagnosticCommandResult(DiagnosticCommandStatus.FAILED, "");
+        }
+    }
+
+    protected enum DiagnosticCommandStatus {
+        SUCCEEDED, FAILED, TIMED_OUT, UNAVAILABLE
+    }
+
+    protected record DiagnosticCommandResult(DiagnosticCommandStatus status, String output) {
     }
 
     private Map<String, Object> captureMetadata(CaptureTask task) {
