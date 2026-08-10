@@ -5,6 +5,8 @@ import com.sec.alert.core.common.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -163,6 +165,41 @@ class SoftwareUpgradeServiceTest {
     }
 
     @Test
+    void succeededInstallRequiresMatchingInstalledReleaseAsWellAsJobId() throws Exception {
+        storeValidPackage();
+        Map<String, Object> install = service.execute(
+                PACKAGE_ID, "admin", "127.0.0.1", "production deployment", "CHG-1001");
+        String jobId = String.valueOf(install.get("jobId"));
+        markTerminal(install, "SUCCEEDED", "release-v1", "release-v2");
+        properties.setCurrentVersion("V1.1.0");
+        writeInstalledVersion("V1.1.0", "release-from-another-deployment", jobId);
+
+        assertFalse(Boolean.TRUE.equals(service.job(jobId).get("rollbackAvailable")));
+        BusinessException error = assertThrows(BusinessException.class, () -> service.rollback(
+                jobId, "admin", "127.0.0.1", "rollback wrong release", "CHG-1002"));
+        assertEquals(409, error.getCode());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FAILED", "ROLLBACK_FAILED"})
+    void unsuccessfulInstallRollbackRequiresCurrentVersionAndRelease(String terminalStatus) throws Exception {
+        storeValidPackage();
+        Map<String, Object> install = service.execute(
+                PACKAGE_ID, "admin", "127.0.0.1", "production deployment", "CHG-1001");
+        String jobId = String.valueOf(install.get("jobId"));
+        markTerminal(install, terminalStatus, "release-v1", "release-v2");
+        properties.setCurrentVersion("V1.0.0");
+        writeInstalledVersion("V1.0.0", "release-v2", jobId);
+
+        assertFalse(Boolean.TRUE.equals(service.job(jobId).get("rollbackAvailable")));
+
+        properties.setCurrentVersion("V1.1.0");
+        writeInstalledVersion("V1.1.0", "release-v2", jobId);
+
+        assertTrue(Boolean.TRUE.equals(service.job(jobId).get("rollbackAvailable")));
+    }
+
+    @Test
     void storedPackagePassesProductionPreflight() throws Exception {
         Map<String, Object> metadata = storeValidPackage();
 
@@ -197,6 +234,39 @@ class SoftwareUpgradeServiceTest {
         assertEquals(first.get("sha256"), repaired.get("sha256"));
         assertEquals(PACKAGE_ID, repaired.get("packageId"));
         assertEquals(Boolean.TRUE, service.preflight(PACKAGE_ID).get("ready"));
+    }
+
+    @Test
+    void samePackageIdWithDifferentBytesIsRejectedAfterMetadataIsInterrupted() throws Exception {
+        storeValidPackage();
+        Path packageBytes = temporaryDirectory.resolve(
+                "maintenance/upgrade/packages/" + PACKAGE_ID + ".zip");
+        String originalSha256 = sha256(packageBytes);
+        Files.delete(temporaryDirectory.resolve("maintenance/upgrade/packages/" + PACKAGE_ID + ".json"));
+
+        BusinessException error = assertThrows(BusinessException.class, () -> storePackage(
+                PACKAGE_ID, Map.of("releaseNotes", "different package content")));
+
+        assertEquals(409, error.getCode());
+        assertEquals(originalSha256, sha256(packageBytes));
+        assertFalse(Files.exists(temporaryDirectory.resolve("maintenance/upgrade/packages/" + PACKAGE_ID + ".json")));
+    }
+
+    @Test
+    void deletingPackageRefusesQueuedAndRunningJobsUsingItsQueueFiles() throws Exception {
+        storeValidPackage();
+        Map<String, Object> queued = service.execute(
+                PACKAGE_ID, "admin", "127.0.0.1", "production deployment", "CHG-1001");
+        String jobId = String.valueOf(queued.get("jobId"));
+
+        assertPackageDeletionBlocked();
+
+        Path status = temporaryDirectory.resolve("maintenance/upgrade/jobs")
+                .resolve(jobId).resolve("status.json");
+        objectMapper.writeValue(status.toFile(), Map.of(
+                "jobId", jobId, "status", "RUNNING", "phase", "INSTALL", "progress", 50));
+
+        assertPackageDeletionBlocked();
     }
 
     @Test
@@ -399,6 +469,21 @@ class SoftwareUpgradeServiceTest {
                 "schemaVersion", 1,
                 "runner", "sec-alert-updater",
                 "at", at.toString()));
+    }
+
+    private void assertPackageDeletionBlocked() {
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> service.deletePackage(PACKAGE_ID, "admin", "127.0.0.1"));
+        assertEquals(409, error.getCode());
+        assertTrue(Files.isRegularFile(temporaryDirectory.resolve(
+                "maintenance/upgrade/packages/" + PACKAGE_ID + ".zip")));
+        assertTrue(Files.isRegularFile(temporaryDirectory.resolve(
+                "maintenance/upgrade/packages/" + PACKAGE_ID + ".json")));
+    }
+
+    private String sha256(Path file) throws Exception {
+        return java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
     }
 
     private void assertRunnerUnavailable() {
