@@ -13,3 +13,5 @@ sec-alert-V*.zip
 tmp/
 *.tar.gz
 __pycache__/
+
+.worktrees/
