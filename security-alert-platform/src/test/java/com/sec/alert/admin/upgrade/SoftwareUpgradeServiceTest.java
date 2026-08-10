@@ -89,6 +89,14 @@ class SoftwareUpgradeServiceTest {
     }
 
     @Test
+    void missingRunnerHeartbeatBlocksPreflightAndCapabilities() throws Exception {
+        storeValidPackage();
+        Files.delete(temporaryDirectory.resolve("maintenance/upgrade/runner-heartbeat.json"));
+
+        assertRunnerUnavailable();
+    }
+
+    @Test
     void runnerHeartbeatWithoutAtBlocksPreflightAndCapabilities() throws Exception {
         storeValidPackage();
         Path heartbeat = temporaryDirectory.resolve("maintenance/upgrade/runner-heartbeat.json");
