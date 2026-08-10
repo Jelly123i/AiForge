@@ -126,6 +126,8 @@ check_environment_files() {
     case ${entry} in
       "${MAIN_ENV}") ((main_count += 1)) ;;
       "${UPGRADE_ENV}") ((upgrade_count += 1)) ;;
+      '(ignore_errors=yes)') ;;
+      *) fail "unexpected effective environment-file entry: ${entry}" ;;
     esac
   done
   [[ ${main_count} -eq 1 && ${upgrade_count} -eq 1 ]] || fail 'root runner must have exactly one expected environment-file entry'

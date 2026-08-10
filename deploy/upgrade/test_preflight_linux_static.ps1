@@ -72,6 +72,8 @@ foreach ($requiredCheck in @(
     'ExecStart',
     'check_environment_files',
     'check_exec_start',
+    'unexpected effective environment-file entry',
+    'multiple effective setting values',
     'must not define pinned upgrade key',
     'Environment=UPGRADE_LOCK_FILE=/run/sec-alert-updater/upgrade.lock',
     'Environment=UPGRADE_DATABASE_BACKUP_DIR=/var/lib/sec-alert-updater/database-backups',
