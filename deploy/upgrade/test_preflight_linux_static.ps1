@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 
 $installer = Get-Content -Raw (Join-Path $PSScriptRoot 'install_updater.sh')
 $preflightPath = Join-Path $PSScriptRoot 'preflight_linux.sh'
+$readme = Get-Content -Raw (Join-Path $PSScriptRoot 'README.md')
 
 function Assert-Contains([string]$Text, [string]$Needle, [string]$Message) {
     if (-not $Text.Contains($Needle)) {
@@ -26,6 +27,12 @@ Assert-Contains $installer 'root:root' 'Installer must require root ownership fo
 Assert-Contains $installer 'preflight_linux.sh' 'Installer must deploy the preflight entrypoint with the root runner wiring.'
 Assert-NotContains $installer 'systemctl enable --now security-alert-updater.path' 'Installer must not start a production upgrade watcher.'
 Assert-NotContains $installer 'systemctl restart security-alert-platform.service' 'Installer must not restart production application services.'
+Assert-NotContains $readme '--activate' 'First-install documentation must not advertise the removed installer option.'
+Assert-NotContains $readme '仅在文件不存在时' 'First-install documentation must not claim that the installer creates upgrade.env.'
+Assert-Contains $readme 'sudo install -d -o root -g root -m 0755 /etc/sec-alert-platform' 'First-install documentation must require root-owned environment files before installation.'
+Assert-Contains $readme 'sudo systemctl enable --now security-alert-updater.path' 'Documentation must provide the explicit watcher enable command.'
+Assert-Contains $readme 'sudo systemctl enable --now security-alert-updater-heartbeat.timer' 'Documentation must provide the explicit heartbeat timer enable command.'
+Assert-Contains $readme '/api/v1/system/maintenance/upgrade/capabilities' 'Documentation must close the loop with the authenticated application capability check.'
 
 if (-not (Test-Path -LiteralPath $preflightPath -PathType Leaf)) {
     throw "Linux preflight script is missing: $preflightPath"
@@ -45,10 +52,19 @@ foreach ($requiredCheck in @(
     'mysql',
     'required executable is unavailable:',
     "--proto '=https'",
-    'EnvironmentFile=-/etc/sec-alert-platform.env',
-    'Environment=UPGRADE_QUEUE_DIR=/var/lib/sec-alert-platform/maintenance/upgrade/jobs'
+    'systemctl show',
+    'systemctl show --property=User --value "${unit}"',
+    'EnvironmentFiles',
+    'ExecStart',
+    'multiple effective setting',
+    'MYSQL_PORT must be a decimal port in range 1-65535',
+    'MYSQL_HOST=$(read_env_value MYSQL_HOST)',
+    'MYSQL_PORT=$(read_env_value MYSQL_PORT)',
+    'sudo systemctl enable --now security-alert-updater.path',
+    'sudo systemctl enable --now security-alert-updater-heartbeat.timer'
 )) {
     Assert-Contains $preflight $requiredCheck "Linux preflight must cover the required trust or readiness check."
 }
+Assert-NotContains $preflight 'systemctl cat' 'Preflight must inspect systemd effective properties, not only unit text.'
 
 Write-Host 'Static Linux preflight assertions passed.'

@@ -132,34 +132,55 @@ chmod 600 upgrade-signing-private.pem
    sudo nginx -t
    ```
 
-3. 安装执行器。若尚无 `current`，脚本会把现有 legacy JAR/Web 复制为 root-owned
-   bootstrap release，再原子建立 `current`：
+3. **安装前**由 root 从受控位置准备两个真实文件；两者都不能是 symlink，必须是
+   `root:root` 且模式为 `0600` 或 `0640`。安装脚本不会创建或修复其中任一文件：
+
+   ```bash
+   sudo install -d -o root -g root -m 0755 /etc/sec-alert-platform
+   sudo install -o root -g root -m 0640 \
+     /secure-transfer/sec-alert-platform.env /etc/sec-alert-platform.env
+   sudo install -o root -g root -m 0640 \
+     deploy/upgrade/upgrade.env.example /etc/sec-alert-platform/upgrade.env
+   ```
+
+   主环境文件必须提供非空的 `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_DATABASE`、
+   `MYSQL_USER`、`MYSQL_PASSWORD`；端口必须为 `1` 到 `65535`。模板仅是受控初始
+   值，按审批后的生产值修改后仍保持 root-only。固定 runner 命令和
+   `UPGRADE_*_DIR` 路径由 root unit 在环境文件之后重新固定，应用环境不能覆盖。
+
+4. 安装执行器。若尚无 `current`，脚本会把现有 legacy JAR/Web 复制为 root-owned
+   bootstrap release，再原子建立 `current`；该脚本只安装验证/服务 wiring，不启动
+   watcher、timer、应用或升级包：
 
    ```bash
    sudo bash deploy/upgrade/install_updater.sh \
      --public-key /secure-transfer/upgrade-signing-public.pem \
-     --current-version V1.0.0 \
-     --activate
+     --current-version V1.0.0
    ```
 
-4. 安装脚本仅在文件不存在时，把 `upgrade.env.example` 安装为
-   `/etc/sec-alert-platform/upgrade.env`（root:root 0640）；已有的 root-owned `0600`
-   或 `0640` 配置会原样保留，其他属主/权限会拒绝安装。该文件显式开启后端任务调度和
-   强制验签；`application-prod.yml` 本身的调度默认值为 false，避免未安装 root runner
-   时误接收生产升级任务。若安装时未使用 `--activate`，根据环境复核健康 URL 和资源上限
-   后必须显式启动服务；不要在安装失败后启动：
+5. 仅在安装命令与 Linux 预检均成功、且维护窗批准后，显式完成启动和预检闭环；不要在
+   任一失败后启动 watcher：
 
    ```bash
    sudo systemctl daemon-reload
    sudo systemctl start security-alert-platform.service
    sudo systemctl reload nginx
-   sudo systemctl status security-alert-updater.path security-alert-platform.service
-   curl -fsS http://127.0.0.1:8080/api/v1/health
-   curl -fsS http://127.0.0.1/api/v1/health
-   curl -fsS http://127.0.0.1/ >/dev/null
+   sudo /usr/libexec/sec-alert-platform/preflight_linux.sh \
+     --https-url https://staging.example.com/api/v1/health
+   sudo systemctl enable --now security-alert-updater.path
+   sudo systemctl enable --now security-alert-updater-heartbeat.timer
+   sudo systemctl is-active --quiet security-alert-updater.path
+   sudo systemctl is-active --quiet security-alert-updater-heartbeat.timer
+   sleep 35
+   sudo test -s /var/lib/sec-alert-platform/maintenance/upgrade/runner-heartbeat.json
    ```
 
-5. 数据库迁移备份默认关闭。只有同时满足以下条件后，才在
+   以管理员身份登录后读取 `GET /api/v1/system/maintenance/upgrade/capabilities`，确认
+   `runnerReady=true`，并确认 `runnerHeartbeatAgeSeconds` 不超过返回的
+   `runnerHeartbeatMaxAgeSeconds`。随后在管理界面对一个已签名的预发布测试包运行应用级
+   preflight，所有必需检查通过后才允许执行确认；此处不执行升级包。
+
+6. 数据库迁移备份默认关闭。只有同时满足以下条件后，才在
    `/etc/sec-alert-platform/upgrade.env` 设置
    `UPGRADE_DATABASE_BACKUP_ENABLED=true`：
 
