@@ -1,3 +1,10 @@
+## Stage A verification (2026-08-10, Windows / Asia-Shanghai)
+
+- Scope: verification only. No remote upgrade actions were run.
+- Backend: portable JDK 21.0.12+8 and Maven 3.9.9 ran `mvn test` from `security-alert-platform`; 49 tests, 0 failures, 0 errors, 0 skipped; `BUILD SUCCESS`.
+- Python: bundled Python 3.12 ran `python -m unittest deploy/upgrade/test_upgrade_runner.py`; 3 tests passed. `py_compile` passed for `upgrade_runner.py` and `create_upgrade_package.py`; `create_upgrade_package.py -h` exited 0.
+- Windows limitations remain: Linux systemd/Nginx/MySQL dump-and-restore, root runner, fsync, kill -9/power-loss, and HTTPS deployment exercises remain unverified and require a production-like Linux staging environment. No Linux-only result is inferred from this Windows verification.
+
 # 软件升级开发模块任务交接文档
  
 > 交接时间：2026-08-06（Asia/Shanghai）  
