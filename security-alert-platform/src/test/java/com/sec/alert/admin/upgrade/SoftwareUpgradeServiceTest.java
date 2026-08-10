@@ -69,6 +69,35 @@ class SoftwareUpgradeServiceTest {
     }
 
     @Test
+    void futureRunnerHeartbeatBlocksPreflightAndCapabilities() throws Exception {
+        storeValidPackage();
+        writeHeartbeat(java.time.Instant.parse("2099-01-01T00:00:00Z"));
+
+        Map<String, Object> preflight = service.preflight(PACKAGE_ID);
+
+        assertEquals(Boolean.FALSE, service.capabilities().get("runnerReady"));
+        assertEquals("FAIL", checksByCode(preflight).get("UPGRADE_AGENT").get("status"));
+    }
+
+    @Test
+    void malformedRunnerHeartbeatBlocksPreflightAndCapabilities() throws Exception {
+        storeValidPackage();
+        Path heartbeat = temporaryDirectory.resolve("maintenance/upgrade/runner-heartbeat.json");
+        Files.writeString(heartbeat, "{not json");
+
+        assertRunnerUnavailable();
+    }
+
+    @Test
+    void runnerHeartbeatWithoutAtBlocksPreflightAndCapabilities() throws Exception {
+        storeValidPackage();
+        Path heartbeat = temporaryDirectory.resolve("maintenance/upgrade/runner-heartbeat.json");
+        objectMapper.writeValue(heartbeat.toFile(), Map.of("schemaVersion", 1, "runner", "sec-alert-updater"));
+
+        assertRunnerUnavailable();
+    }
+
+    @Test
     void orphanedLockFromInterruptedCreateJobIsRecoveredImmediately() throws Exception {
         Path lock = temporaryDirectory.resolve("maintenance/upgrade/active-job.lock");
         Files.createDirectories(lock.getParent());
@@ -332,6 +361,12 @@ class SoftwareUpgradeServiceTest {
                 "schemaVersion", 1,
                 "runner", "sec-alert-updater",
                 "at", at.toString()));
+    }
+
+    private void assertRunnerUnavailable() {
+        Map<String, Object> preflight = service.preflight(PACKAGE_ID);
+        assertEquals(Boolean.FALSE, service.capabilities().get("runnerReady"));
+        assertEquals("FAIL", checksByCode(preflight).get("UPGRADE_AGENT").get("status"));
     }
 
     @SuppressWarnings("unchecked")
