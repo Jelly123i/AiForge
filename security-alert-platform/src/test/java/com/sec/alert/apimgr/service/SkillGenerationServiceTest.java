@@ -8,6 +8,8 @@ import com.sec.alert.core.common.BusinessException;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -210,6 +212,34 @@ class SkillGenerationServiceTest {
     }
 
     @Test
+    void revivesSoftDeletedSourceInsteadOfInsertingAnotherSkill() {
+        ApiExecutionService executionService = mock(ApiExecutionService.class);
+        when(executionService.getExecutionTrace(71L)).thenReturn(debugTrace());
+        GeneratedSkillMapper mapper = mock(GeneratedSkillMapper.class);
+        GeneratedSkillEntity deleted = new GeneratedSkillEntity();
+        deleted.setId(3L);
+        deleted.setDeleted(1);
+        when(mapper.selectBySourceIncludingDeleted("MANUAL_DEBUG", 71L)).thenReturn(deleted);
+        when(mapper.revive(deleted)).thenReturn(1);
+        SkillGenerationService service = new SkillGenerationService(executionService, mock(AutomationRunService.class),
+                new ObjectMapper(), new SkillSanitizer(), mapper);
+
+        service.generateAndSaveFromDebug(71L, "Rebuilt", "", false, "admin");
+
+        verify(mapper).revive(deleted);
+        verify(mapper, never()).insert(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void schemaAndMigrationEnforceUniqueGeneratedSkillSource() throws Exception {
+        assertThat(resourceText("db/schema.sql")).contains("idx_generated_skill_source ON sec_generated_skill(source_type, source_id)");
+        assertThat(resourceText("db/mysql-schema.sql")).contains("KEY idx_generated_skill_source (source_type, source_id)");
+        assertThat(resourceText("db/migration/V3__generated_skill_source_unique.sql"))
+                .contains("ALTER TABLE sec_generated_skill", "uk_generated_skill_source", "source_type", "source_id")
+                .doesNotContain("CREATE TABLE");
+    }
+
+    @Test
     void archivesPersistedFilesInRequiredOrderWithoutSensitiveValues() throws Exception {
         ObjectMapper objectMapper = new ObjectMapper();
         GeneratedSkillEntity skill = new GeneratedSkillEntity();
@@ -287,5 +317,12 @@ class SkillGenerationServiceTest {
         result.put("status", "FAILED");
         result.put("error", "connection refused");
         return result;
+    }
+
+    private String resourceText(String path) throws Exception {
+        try (InputStream input = getClass().getClassLoader().getResourceAsStream(path)) {
+            assertThat(input).as(path).isNotNull();
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 }

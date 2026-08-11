@@ -147,6 +147,15 @@ public class SkillGenerationService {
             throw duplicateSource();
         }
 
+        if (existing == null) {
+            GeneratedSkillEntity deleted = mapper.selectBySourceIncludingDeleted(generated.sourceType(), generated.sourceId());
+            if (deleted != null && Integer.valueOf(1).equals(deleted.getDeleted())) {
+                copyGeneratedSkill(deleted, generated);
+                if (mapper.revive(deleted) == 0) throw duplicateSource();
+                return detail(deleted);
+            }
+        }
+
         GeneratedSkillEntity entity = existing == null ? new GeneratedSkillEntity() : existing;
         copyGeneratedSkill(entity, generated);
         if (existing == null) {

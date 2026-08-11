@@ -15,3 +15,9 @@
 - Added a database-enforced unique source constraint in both schema variants.
 - Wrapped both persisted-generation entry points in transactions and converted concurrent duplicate-key inserts to the same 409 `BusinessException` as normal duplicate detection. A concurrent `replace=true` insert re-reads and updates the winner.
 - Added a focused duplicate-key regression test.
+
+## Fix round 2
+
+- Added Flyway `V3__generated_skill_source_unique.sql`, which applies the named source uniqueness constraint to the already bootstrapped table. Fresh schemas keep only an ordinary source index so the migration owns that constraint.
+- Rebuilding a soft-deleted source now revives and overwrites the prior row, so its stable source uniqueness constraint does not block the lifecycle.
+- Added regression coverage for source revival and for the fresh-schema/Flyway unique-constraint definitions.

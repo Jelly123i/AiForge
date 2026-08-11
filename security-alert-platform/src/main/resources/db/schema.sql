@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS sec_generated_skill (
     operator VARCHAR(100),
     create_time DATETIME NOT NULL,
     update_time DATETIME NOT NULL,
-    deleted TINYINT NOT NULL DEFAULT 0,
-    UNIQUE (source_type, source_id)
+    deleted TINYINT NOT NULL DEFAULT 0
 );
+
+CREATE INDEX IF NOT EXISTS idx_generated_skill_source ON sec_generated_skill(source_type, source_id);
