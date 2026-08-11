@@ -67,7 +67,7 @@ public class GeneratedSkillSchemaInitializer implements ApplicationRunner {
                     String indexName = indexes.getString("INDEX_NAME");
                     String columnName = indexes.getString("COLUMN_NAME");
                     if (indexName != null && columnName != null) {
-                        indexColumns.computeIfAbsent(indexName, ignored -> new HashSet<>()).add(columnName.toLowerCase());
+                        indexColumns.computeIfAbsent(indexName, ignored -> new HashSet<>()).add(columnName.toLowerCase(Locale.ROOT));
                     }
                 }
             }

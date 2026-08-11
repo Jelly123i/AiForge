@@ -31,3 +31,7 @@
 ## Fix round 4
 
 - Tightened unique-index detection to accept only the exact two-column, case-insensitive source key; named or supersets such as `(source_type, source_id, deleted)` no longer suppress constraint enforcement.
+
+## Fix round 5
+
+- Normalized JDBC metadata column names with `Locale.ROOT` so source-key detection is unaffected by the server default locale.
