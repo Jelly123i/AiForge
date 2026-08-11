@@ -57,7 +57,7 @@ public class ApiExecutionService {
             HttpApiExecutor.HttpResult result = httpApiExecutor.execute(api, params);
             int duration = (int) ((System.nanoTime() - started) / 1_000_000);
             ApiCallLogEntity log = saveLog(api, callType, writeJson(safeLogParams(params)), result.statusCode(), duration,
-                    result.successful() ? null : truncate(result.body()), operator,
+                    result.successful() ? null : safeText(result.body()), operator,
                     writeJson(executionTrace(result, duration)));
             return Map.of(
                     "executionId", log.getId(),
@@ -72,7 +72,7 @@ public class ApiExecutionService {
                     "operationResults", result.operationResults()
             );
         } catch (Exception e) {
-            saveLog(api, callType, writeJson(safeLogParams(params)), 500, started, truncate(e.getMessage()), operator);
+            saveLog(api, callType, writeJson(safeLogParams(params)), 500, started, safeText(e.getMessage()), operator);
             throw e;
         }
     }
@@ -130,6 +130,10 @@ public class ApiExecutionService {
         return text.substring(0, 500);
     }
 
+    private String safeText(String text) {
+        return truncate((String) sanitize(text));
+    }
+
     private Map<String, Object> safeLogParams(Map<String, Object> params) {
         return sanitizeMap(params);
     }
@@ -169,14 +173,14 @@ public class ApiExecutionService {
             return sanitized;
         }
         if (value instanceof String text) {
-            return text.replaceAll("(?i)([\\\"']?(?:authorization|cookie|token|key|secret|password)[\\\"']?\\s*[=:]\\s*[\\\"']?)[^\\s,}\\\"']+", "$1******");
+            return text.replaceAll("(?i)([\\\"']?(?:authorization|cookie|token|key|secret|password)[\\\"']?\\s*[=:]\\s*)(?:\\\"(?:\\\\.|[^\\\"\\\\])*\\\"|'(?:\\\\.|[^'\\\\])*'|[^,;}&\\r\\n]*)", "$1******");
         }
         return value;
     }
 
     private boolean isSensitive(String name) {
         String normalized = name.toLowerCase();
-        return normalized.equals("authorization") || normalized.equals("cookie")
+        return normalized.equals("authorization") || normalized.contains("cookie")
                 || normalized.contains("token") || normalized.contains("key")
                 || normalized.contains("secret") || normalized.contains("password");
     }

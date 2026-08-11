@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -98,6 +99,57 @@ class ApiExecutionServiceTest {
 
         assertThat(result).containsEntry("successful", false).containsEntry("executionId", 102L);
         assertThat(trace).containsEntry("status", 503).containsKeys("request", "response", "variables", "assertions", "operationResults", "duration");
+    }
+
+    @Test
+    void masksSensitiveNon2xxBodySetCookieAndSpacedValuesBeforePersistence() {
+        ApiInterfaceService interfaceService = mock(ApiInterfaceService.class);
+        ApiCallLogService logService = mock(ApiCallLogService.class);
+        HttpApiExecutor httpApiExecutor = mock(HttpApiExecutor.class);
+        ApiExecutionService service = new ApiExecutionService(interfaceService, logService,
+                mock(AdapterRegistry.class), httpApiExecutor, new ObjectMapper());
+        ApiInterfaceEntity api = activeApi();
+        AtomicReference<ApiCallLogEntity> savedLog = new AtomicReference<>();
+        when(interfaceService.getDecrypted(1L)).thenReturn(api);
+        when(httpApiExecutor.execute(eq(api), any())).thenReturn(new HttpApiExecutor.HttpResult(401,
+                "{\"password\":\"two words\",\"token\":\"body-token\"}",
+                Map.of("Set-Cookie", List.of("session=cookie-secret")),
+                Map.of("url", "https://example.test/api?secret=two words"),
+                Map.of("diagnostic", "password=two words"), List.of(), List.of()));
+        doAnswer(invocation -> {
+            ApiCallLogEntity log = invocation.getArgument(0);
+            log.setId(103L);
+            savedLog.set(log);
+            return true;
+        }).when(logService).save(any(ApiCallLogEntity.class));
+
+        service.call(1L, Map.of());
+
+        assertThat(savedLog.get().getErrorMsg()).doesNotContain("two words", "body-token");
+        assertThat(savedLog.get().getTraceJson())
+                .doesNotContain("two words", "body-token", "cookie-secret")
+                .contains("******");
+    }
+
+    @Test
+    void masksSensitiveExceptionMessageBeforePersistence() {
+        ApiInterfaceService interfaceService = mock(ApiInterfaceService.class);
+        ApiCallLogService logService = mock(ApiCallLogService.class);
+        HttpApiExecutor httpApiExecutor = mock(HttpApiExecutor.class);
+        ApiExecutionService service = new ApiExecutionService(interfaceService, logService,
+                mock(AdapterRegistry.class), httpApiExecutor, new ObjectMapper());
+        ApiInterfaceEntity api = activeApi();
+        AtomicReference<ApiCallLogEntity> savedLog = new AtomicReference<>();
+        when(interfaceService.getDecrypted(1L)).thenReturn(api);
+        when(httpApiExecutor.execute(eq(api), any())).thenThrow(new IllegalStateException("password=two words"));
+        doAnswer(invocation -> {
+            savedLog.set(invocation.getArgument(0));
+            return true;
+        }).when(logService).save(any(ApiCallLogEntity.class));
+
+        assertThatThrownBy(() -> service.call(1L, Map.of())).isInstanceOf(IllegalStateException.class);
+
+        assertThat(savedLog.get().getErrorMsg()).doesNotContain("two words").contains("******");
     }
 
     private ApiInterfaceEntity activeApi() {
