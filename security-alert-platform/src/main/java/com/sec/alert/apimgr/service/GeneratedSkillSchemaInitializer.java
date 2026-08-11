@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -71,9 +72,15 @@ public class GeneratedSkillSchemaInitializer implements ApplicationRunner {
                 }
             }
         }
-        return indexColumns.entrySet().stream().anyMatch(index ->
-                index.getKey().equalsIgnoreCase("uk_generated_skill_source")
-                        || index.getValue().containsAll(Set.of("source_type", "source_id")));
+        return indexColumns.values().stream().anyMatch(GeneratedSkillSchemaInitializer::isSourceUniqueIndexColumns);
+    }
+
+    static boolean isSourceUniqueIndexColumns(Set<String> columns) {
+        Set<String> normalized = new HashSet<>();
+        for (String column : columns) {
+            if (column != null) normalized.add(column.toLowerCase(Locale.ROOT));
+        }
+        return normalized.equals(Set.of("source_type", "source_id"));
     }
 
     private void removeDuplicateSources() {

@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.List;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -13,6 +16,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class GeneratedSkillSchemaInitializerTest {
+    @Test
+    void recognizesOnlyTheExactTwoColumnSourceUniqueIndex() {
+        assertThat(GeneratedSkillSchemaInitializer.isSourceUniqueIndexColumns(Set.of("SOURCE_TYPE", "source_id"))).isTrue();
+        assertThat(GeneratedSkillSchemaInitializer.isSourceUniqueIndexColumns(
+                Set.of("source_type", "source_id", "deleted"))).isFalse();
+        assertThat(GeneratedSkillSchemaInitializer.isSourceUniqueIndexColumns(Set.of("source_type", "deleted"))).isFalse();
+    }
+
     @Test
     void removesOlderDuplicateRowsBeforeAddingMissingUniqueConstraint() {
         JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);

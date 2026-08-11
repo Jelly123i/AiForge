@@ -27,3 +27,7 @@
 - Changed V3 to a portable version marker; `GeneratedSkillSchemaInitializer` now performs the source uniqueness upgrade after bootstrap schema initialization.
 - The initializer detects existing equivalent/named unique indexes, keeps the newest row for each source (preferring non-deleted rows), removes older duplicates, and creates the constraint only when required.
 - Added focused initializer coverage for duplicate cleanup and constraint creation.
+
+## Fix round 4
+
+- Tightened unique-index detection to accept only the exact two-column, case-insensitive source key; named or supersets such as `(source_type, source_id, deleted)` no longer suppress constraint enforcement.
