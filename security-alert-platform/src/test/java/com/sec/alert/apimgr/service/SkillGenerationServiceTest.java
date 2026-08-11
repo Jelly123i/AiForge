@@ -1,6 +1,7 @@
 package com.sec.alert.apimgr.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.sec.alert.apimgr.entity.AutomationRunEntity;
 import com.sec.alert.apimgr.entity.GeneratedSkillEntity;
 import com.sec.alert.apimgr.mapper.GeneratedSkillMapper;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,12 +20,37 @@ import java.util.zip.ZipInputStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SkillGenerationServiceTest {
+    @Test
+    void includesEntityUpdateTimeInSkillListSummary() {
+        GeneratedSkillEntity entity = new GeneratedSkillEntity();
+        entity.setId(7L);
+        entity.setSkillName("Replay orders");
+        entity.setProtocol("REST");
+        entity.setSourceType("MANUAL_DEBUG");
+        entity.setSourceId(9L);
+        entity.setOperator("admin");
+        entity.setUpdateTime(LocalDateTime.of(2026, 8, 11, 12, 30));
+        GeneratedSkillMapper mapper = mock(GeneratedSkillMapper.class);
+        when(mapper.selectPage(any(Page.class), any())).thenAnswer(invocation -> {
+            Page<GeneratedSkillEntity> page = invocation.getArgument(0);
+            page.setRecords(List.of(entity));
+            page.setTotal(1);
+            return page;
+        });
+        SkillGenerationService service = new SkillGenerationService(mock(ApiExecutionService.class),
+                mock(AutomationRunService.class), new ObjectMapper(), new SkillSanitizer(), mapper);
+
+        assertThat(service.pageSkills(1, 20, null, null).getList().getFirst().updateTime())
+                .isEqualTo(LocalDateTime.of(2026, 8, 11, 12, 30));
+    }
+
     @Test
     void generatesSanitizedFilesFromRestDebugTrace() {
         ApiExecutionService executionService = mock(ApiExecutionService.class);

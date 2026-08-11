@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -52,7 +53,8 @@ class GeneratedSkillControllerTest {
         mockMvc.perform(get("/api/v1/apimgr/skills"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(1))
-                .andExpect(jsonPath("$.data.list[0].skillName").value("Replay orders"));
+                .andExpect(jsonPath("$.data.list[0].skillName").value("Replay orders"))
+                .andExpect(jsonPath("$.data.list[0].updateTime").value("2026-08-11T12:30:00"));
         mockMvc.perform(get("/api/v1/apimgr/skills/7"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.files.SKILL.md").value("# Replay orders"))
@@ -106,7 +108,8 @@ class GeneratedSkillControllerTest {
     }
 
     private SkillGenerationService.GeneratedSkillSummary summary() {
-        return new SkillGenerationService.GeneratedSkillSummary(7L, "Replay orders", "REST", "MANUAL_DEBUG", 9L, "admin");
+        return new SkillGenerationService.GeneratedSkillSummary(7L, "Replay orders", "REST", "MANUAL_DEBUG", 9L,
+                "admin", LocalDateTime.of(2026, 8, 11, 12, 30));
     }
 
     private SkillGenerationService.GeneratedSkillDetail detail() {

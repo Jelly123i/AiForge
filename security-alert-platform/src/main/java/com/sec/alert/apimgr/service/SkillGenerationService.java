@@ -194,7 +194,7 @@ public class SkillGenerationService {
 
     private GeneratedSkillSummary summary(GeneratedSkillEntity entity) {
         return new GeneratedSkillSummary(entity.getId(), entity.getSkillName(), entity.getProtocol(),
-                entity.getSourceType(), entity.getSourceId(), entity.getOperator());
+                entity.getSourceType(), entity.getSourceId(), entity.getOperator(), entity.getUpdateTime());
     }
 
     private GeneratedSkillDetail detail(GeneratedSkillEntity entity) {
@@ -449,7 +449,7 @@ public class SkillGenerationService {
     }
 
     public record GeneratedSkillSummary(Long id, String skillName, String protocol, String sourceType,
-                                        Long sourceId, String operator) {
+                                        Long sourceId, String operator, java.time.LocalDateTime updateTime) {
     }
 
     public record GeneratedSkillDetail(Long id, String skillName, String description, String sourceType, Long sourceId,

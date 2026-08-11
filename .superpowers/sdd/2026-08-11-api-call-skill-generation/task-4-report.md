@@ -16,3 +16,15 @@
 ## Scope
 
 Only Task 4 frontend files and this report were staged for the focused commit. Existing untracked SDD task artifacts were left untouched.
+
+## Fix round 1
+
+- Added `updateTime` to the backend Skill list summary and populated it from `GeneratedSkillEntity`, so the existing Skill table binding renders persisted update times.
+- Added Vitest, Vue Test Utils, and JSDOM as development-only dependencies plus the `pnpm test` script. Vitest now inlines Element Plus styles for component tests and excludes the existing Node-native maintenance test from Vitest collection.
+- Expanded `skillGeneration.test.js` to exercise the visible non-admin deletion gate, administrator confirmation/delete/reload flow, persisted update time, and blob URL download/revocation flow.
+
+### Fix verification
+
+- `pnpm test --run`: passed, 6 tests.
+- `pnpm build`: passed. Existing Element Plus Sass deprecation warnings remain.
+- Backend tests could not be run because Maven is not installed or available on the command path (`mvn` was not recognized). The backend regression assertions were added to `GeneratedSkillControllerTest` and `SkillGenerationServiceTest`.
