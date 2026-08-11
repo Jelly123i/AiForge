@@ -1,73 +1,67 @@
 <template>
   <main class="login-page">
-    <div class="top-brand">
-      <div class="brand-emblem"><i></i><i></i><span></span></div>
-      <div><strong>安擎</strong><small>AEGIS SECURITY PLATFORM</small></div>
-      <em>ENTERPRISE</em>
-    </div>
-
-    <section class="vision">
-      <div class="vision-copy">
-        <p class="eyebrow"><span></span>UNIFIED SECURITY OPERATIONS</p>
-        <h1>看清每一次威胁<br /><em>守住每一处边界</em></h1>
-        <p class="intro">统一接入多厂商安全设备，让分散的告警汇成清晰、可信、可行动的安全脉络。</p>
-      </div>
-
-      <div class="security-visual">
-        <div class="scan-line"></div>
-        <div class="visual-ring ring-1"></div>
-        <div class="visual-ring ring-2"></div>
-        <div class="visual-ring ring-3"></div>
-        <div class="shield">
-          <span></span>
-          <i></i>
-          <b>A</b>
+    <section class="product-panel">
+      <div class="brand">
+        <span class="brand-mark">A</span>
+        <div>
+          <strong>安擎</strong>
+          <small>API ADAPTATION PLATFORM</small>
         </div>
-        <div class="node node-1"><i></i><span>API GATEWAY</span></div>
-        <div class="node node-2"><i></i><span>ALERT ENGINE</span></div>
-        <div class="node node-3"><i></i><span>ZERO TRUST</span></div>
       </div>
 
-      <div class="trust-strip">
-        <div><span>01</span><strong>多源接入</strong><small>MULTI-VENDOR</small></div>
-        <div><span>02</span><strong>实时采集</strong><small>REAL-TIME</small></div>
-        <div><span>03</span><strong>统一分析</strong><small>NORMALIZATION</small></div>
-        <div><span>04</span><strong>安全合规</strong><small>COMPLIANCE</small></div>
+      <div class="product-copy">
+        <p class="eyebrow">API INTEGRATION WORKSPACE</p>
+        <h1>让每一个产品接口，<em>都能快速接入与复用</em></h1>
+        <p>从接口文档到可执行能力，统一完成接入、调试、验证与沉淀。</p>
+      </div>
+
+      <div class="capability-flow" aria-label="平台能力链">
+        <template v-for="(capability, index) in capabilities" :key="capability">
+          <span class="capability-item">{{ capability }}</span>
+          <i v-if="index < capabilities.length - 1" aria-hidden="true"></i>
+        </template>
       </div>
     </section>
 
-    <section class="access">
-      <div class="access-panel">
+    <section class="access-panel">
+      <div class="access-content">
         <div class="access-head">
-          <span class="secure-chip"><i></i>SECURE ACCESS</span>
-          <h2>欢迎回来</h2>
-          <p>登录企业安全运营控制台</p>
+          <p>PLATFORM ACCESS</p>
+          <h2>登录平台</h2>
+          <span>使用您的平台账号继续</span>
         </div>
+
         <el-form ref="formRef" :model="form" :rules="rules" @keyup.enter="submit">
-          <label class="field-label">账号 / USER ACCOUNT</label>
+          <label class="field-label">账号</label>
           <el-form-item prop="username">
             <el-input v-model="form.username" size="large" placeholder="请输入平台账号" autocomplete="username">
               <template #prefix><el-icon><User /></el-icon></template>
             </el-input>
           </el-form-item>
-          <div class="field-row"><label class="field-label">密码 / PASSWORD</label><span>忘记密码？</span></div>
+
+          <label class="field-label">密码</label>
           <el-form-item prop="password">
-            <el-input v-model="form.password" size="large" type="password" show-password
-                      placeholder="请输入登录密码" autocomplete="current-password">
+            <el-input
+              v-model="form.password"
+              size="large"
+              type="password"
+              show-password
+              placeholder="请输入登录密码"
+              autocomplete="current-password"
+            >
               <template #prefix><el-icon><Lock /></el-icon></template>
             </el-input>
           </el-form-item>
-          <div class="login-options"><el-checkbox v-model="remember">保持登录状态</el-checkbox><span><i></i>加密连接已建立</span></div>
+
+          <div class="login-options">
+            <el-checkbox v-model="remember">保持登录状态</el-checkbox>
+          </div>
+
           <el-button class="submit" type="primary" size="large" :loading="loading" @click="submit">
-            <span>进入安全运营中心</span><el-icon><Right /></el-icon>
+            <span>进入平台</span><el-icon><Right /></el-icon>
           </el-button>
         </el-form>
-        <div class="access-footer">
-          <span><el-icon><Lock /></el-icon>登录行为将被审计记录</span>
-          <em>V1.0.0</em>
-        </div>
       </div>
-      <p class="copyright">© 2026 AEGIS SECURITY · 企业级统一安全运营平台</p>
     </section>
   </main>
 </template>
@@ -78,6 +72,7 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../store/auth'
 
+const capabilities = ['文档解析', 'API 管理', '接口调试', '自动化测试', 'Skill 生成']
 const formRef = ref()
 const loading = ref(false)
 const remember = ref(true)
@@ -88,57 +83,230 @@ const rules = {
 }
 const router = useRouter()
 const auth = useAuthStore()
+
 const submit = async () => {
   if (!await formRef.value.validate().catch(() => false)) return
   loading.value = true
   try {
     await auth.login(form)
     await router.replace('/dashboard')
-  } finally { loading.value = false }
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
 <style scoped lang="scss">
+:global(html), :global(body), :global(#app) { min-width: 0; min-height: 100%; }
+
 .login-page {
-  min-height:100vh;position:relative;display:grid;grid-template-columns:minmax(620px,1.15fr) minmax(500px,.85fr);overflow:hidden;
-  background:#fafafd;
-  &::before { content:"";position:absolute;inset:0 42% 0 0;pointer-events:none;background:radial-gradient(circle at 50% 45%,rgba(91,85,231,.08),transparent 32%); }
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(420px, .8fr);
+  overflow: hidden;
+  color: #1b2424;
+  background: #f5f7f6;
 }
-.top-brand { height:76px;position:absolute;z-index:4;top:0;left:0;display:flex;align-items:center;padding:0 40px; }
-.brand-emblem { position:relative;width:36px;height:36px;margin-right:11px;border-radius:10px;background:linear-gradient(145deg,#7872f2,#4d46d6);box-shadow:0 8px 20px rgba(91,85,231,.18);i{display:none}span{position:absolute;inset:0;display:grid;place-items:center;&::before{content:"A";color:#fff;font:800 italic 17px Inter}} }
-.top-brand > div:nth-child(2) { display:flex;flex-direction:column;strong{color:#171923;font-size:18px;letter-spacing:.15em}small{margin-top:3px;color:#9699a4;font:7px Inter;letter-spacing:.16em} }
-.top-brand em { margin-left:14px;padding:3px 6px;color:#5b55e7;border:1px solid #dedcfb;border-radius:4px;background:#f2f1ff;font:7px Inter;font-style:normal;letter-spacing:.08em; }
-.vision { position:relative;display:flex;flex-direction:column;justify-content:center;padding:110px 7vw 75px;border-right:1px solid #ebecef; }
-.vision-copy { position:relative;z-index:3;max-width:620px; }
-.eyebrow { display:flex;align-items:center;gap:9px;margin:0;color:#5b55e7;font:700 9px Inter;letter-spacing:.2em;span{width:24px;height:1px;background:#5b55e7} }
-h1 { margin:22px 0 21px;color:#12141d;font-size:clamp(48px,4vw,68px);font-weight:650;line-height:1.18;letter-spacing:-.05em;em{color:#5b55e7;font-style:normal} }
-.intro { max-width:520px;margin:0;color:#747986;font-size:14px;line-height:1.9;letter-spacing:.01em; }
-.security-visual { width:430px;height:430px;position:absolute;left:42%;top:50%;transform:translate(-3%,-50%);opacity:.48;pointer-events:none; }
-.visual-ring { position:absolute;border:1px solid rgba(91,85,231,.15);border-radius:50%; }
-.ring-1 { inset:68px;animation:rotate 25s linear infinite;&::before{content:"";position:absolute;width:7px;height:7px;left:18%;top:5%;border-radius:50%;background:#5b55e7} }
-.ring-2 { inset:30px;border-style:dashed;opacity:.55;animation:rotate 40s linear reverse infinite; }
-.ring-3 { inset:0;border-color:rgba(91,85,231,.06);box-shadow:0 0 0 38px rgba(91,85,231,.018),0 0 0 78px rgba(91,85,231,.01); }
-@keyframes rotate{to{transform:rotate(360deg)}}
-.scan-line { position:absolute;left:48px;right:48px;top:50%;height:1px;background:linear-gradient(90deg,transparent,rgba(91,85,231,.45),transparent);animation:scan 4s ease-in-out infinite; }
-@keyframes scan{50%{transform:translateY(125px);opacity:.2}}
-.shield { width:108px;height:126px;position:absolute;left:161px;top:149px;display:grid;place-items:center;clip-path:polygon(50% 0,92% 16%,87% 70%,50% 100%,13% 70%,8% 16%);background:#5b55e7;filter:drop-shadow(0 15px 25px rgba(91,85,231,.18));span{position:absolute;inset:4px;clip-path:inherit;background:#f8f8ff}i{position:absolute;inset:20px;clip-path:inherit;border:1px solid #817cf0}b{position:relative;color:#5b55e7;font:700 26px Inter} }
-.node { position:absolute;display:flex;align-items:center;gap:8px;color:#78758f;font:7px Inter;letter-spacing:.12em;i{width:7px;height:7px;border:1px solid #5b55e7;border-radius:50%} }
-.node-1{left:20px;top:130px}.node-2{right:0;top:210px}.node-3{left:50px;bottom:78px}
-.trust-strip { position:relative;z-index:3;display:grid;grid-template-columns:repeat(4,1fr);max-width:660px;margin-top:74px;padding-top:22px;border-top:1px solid #e4e5eb; }
-.trust-strip > div { display:grid;grid-template-columns:30px 1fr;grid-template-rows:1fr 1fr;span{grid-row:1/3;color:#5b55e7;font:10px monospace}strong{color:#666b78;font-size:9px;font-weight:550}small{color:#a0a3ad;font:6px Inter;letter-spacing:.1em} }
-.access { position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fff; }
-.access-panel { width:410px;padding:42px 44px 28px;border:1px solid #e7e8ed;border-radius:14px;background:#fff;box-shadow:0 24px 65px rgba(30,31,45,.07); }
-.secure-chip { display:inline-flex;align-items:center;gap:7px;padding:4px 7px;border:1px solid #dddcfa;border-radius:4px;color:#5b55e7;background:#f4f3ff;font:7px Inter;letter-spacing:.14em;i{width:5px;height:5px;border-radius:50%;background:#32ad7c} }
-.access-head h2 { margin:20px 0 7px;color:#171923;font-size:27px;font-weight:650;letter-spacing:-.02em; }
-.access-head p { margin:0 0 31px;color:#8d919c;font-size:11px; }
-.field-label { display:block;margin:0 0 7px;color:#777b87;font:7px Inter;letter-spacing:.12em; }
-.field-row { display:flex;justify-content:space-between;align-items:center;margin-top:2px;span{color:#5b55e7;font-size:8px;cursor:pointer} }
-.access :deep(.el-input__wrapper) { min-height:46px;padding:0 13px;background:#fff; }
-.access :deep(.el-form-item) { margin-bottom:20px; }
-.access :deep(.el-input__prefix) { color:#858995; }
-.login-options { display:flex;align-items:center;justify-content:space-between;margin:-2px 0 23px;color:#7c808b;font-size:9px;>span{display:flex;align-items:center;gap:6px}i{width:5px;height:5px;border-radius:50%;background:#31ad7b} }
-.access :deep(.el-checkbox__label) { color:#737783;font-size:9px; }
-.submit { width:100%;height:46px;border:0;border-radius:8px;background:#5b55e7;box-shadow:0 10px 25px rgba(91,85,231,.18);font-size:11px;letter-spacing:.08em;span{display:flex;align-items:center;justify-content:center;gap:12px}.el-icon{transition:transform .2s}.el-button:hover .el-icon{transform:translateX(3px)} }
-.access-footer { display:flex;align-items:center;justify-content:space-between;margin-top:28px;padding-top:18px;border-top:1px solid #ebecef;color:#999ca6;font-size:8px;span{display:flex;align-items:center;gap:6px}em{font:7px Inter;font-style:normal;letter-spacing:.1em} }
-.copyright { position:absolute;bottom:28px;margin:0;color:#a1a4ad;font:7px Inter;letter-spacing:.08em; }
+
+.product-panel {
+  min-width: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(42px, 7vw, 104px);
+  overflow: hidden;
+  border-right: 1px solid #e1e8e5;
+  background:
+    linear-gradient(135deg, rgba(45, 123, 103, .08), transparent 48%),
+    #f8faf9;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    border: 1px solid rgba(45, 123, 103, .12);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+
+  &::before { width: 460px; height: 460px; right: -190px; bottom: -240px; }
+  &::after { width: 280px; height: 280px; right: -70px; bottom: -150px; }
+}
+
+.brand {
+  position: absolute;
+  top: clamp(28px, 4vw, 48px);
+  left: clamp(32px, 5vw, 76px);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    color: #fff;
+    background: #2d7b67;
+    font-size: 17px;
+    font-weight: 750;
+  }
+
+  div { display: flex; flex-direction: column; gap: 3px; }
+  strong { color: #192321; font-size: 18px; letter-spacing: .14em; }
+  small { color: #86938e; font-size: 8px; letter-spacing: .16em; }
+}
+
+.product-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 660px;
+
+  .eyebrow {
+    margin: 0 0 18px;
+    color: #2d7b67;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .16em;
+  }
+
+  h1 {
+    max-width: 620px;
+    margin: 0;
+    color: #17211f;
+    font-size: clamp(42px, 4.4vw, 70px);
+    font-weight: 650;
+    line-height: 1.16;
+    letter-spacing: -.06em;
+
+    em { display: block; color: #2d7b67; font-style: normal; }
+  }
+
+  > p:last-child {
+    max-width: 500px;
+    margin: 24px 0 0;
+    color: #66736f;
+    font-size: 14px;
+    line-height: 1.9;
+  }
+}
+
+.capability-flow {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 700px;
+  margin-top: 58px;
+  color: #54645f;
+
+  .capability-item {
+    padding: 8px 11px;
+    border: 1px solid #dce6e2;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, .62);
+    font-size: 11px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  i {
+    width: 18px;
+    height: 1px;
+    position: relative;
+    flex: 0 0 18px;
+    background: #9db9af;
+
+    &::after {
+      content: '';
+      width: 4px;
+      height: 4px;
+      position: absolute;
+      top: -1.5px;
+      right: 0;
+      border-top: 1px solid #679e8f;
+      border-right: 1px solid #679e8f;
+      transform: rotate(45deg);
+    }
+  }
+}
+
+.access-panel {
+  display: grid;
+  place-items: center;
+  padding: 36px;
+  background: #fff;
+}
+
+.access-content { width: min(100%, 380px); }
+
+.access-head {
+  margin-bottom: 34px;
+
+  p {
+    margin: 0 0 17px;
+    color: #2d7b67;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .16em;
+  }
+
+  h2 { margin: 0 0 8px; color: #1b2422; font-size: 30px; font-weight: 650; letter-spacing: -.035em; }
+  span { color: #8a9692; font-size: 12px; }
+}
+
+.field-label { display: block; margin-bottom: 8px; color: #61706b; font-size: 11px; font-weight: 600; }
+.access-panel :deep(.el-form-item) { margin-bottom: 20px; }
+.access-panel :deep(.el-input__wrapper) { min-height: 48px; padding: 0 13px; }
+.access-panel :deep(.el-input__prefix) { color: #7b8985; }
+.access-panel :deep(.el-checkbox__label) { color: #74817d; font-size: 11px; }
+
+.login-options { margin: -2px 0 24px; }
+
+.submit {
+  width: 100%;
+  height: 48px;
+  border: 0;
+  border-radius: 8px;
+  background: #2d7b67;
+  box-shadow: 0 10px 22px rgba(45, 123, 103, .16);
+  font-size: 13px;
+  letter-spacing: .04em;
+
+  span { display: inline-flex; align-items: center; gap: 10px; }
+  &:hover { background: #246a59; }
+  &:focus-visible { outline: 3px solid rgba(45, 123, 103, .28); outline-offset: 3px; }
+}
+
+.access-panel :deep(.el-input__wrapper:focus-within) { outline: 3px solid rgba(45, 123, 103, .12); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .capability-flow i::after { animation: capability-flow 2.2s ease-in-out infinite; }
+}
+
+@keyframes capability-flow {
+  50% { transform: translateX(2px) rotate(45deg); }
+}
+
+@media (max-width: 900px) {
+  .login-page { grid-template-columns: 1fr; overflow: visible; }
+  .product-panel { min-height: 430px; padding: 132px clamp(32px, 7vw, 72px) 58px; border-right: 0; border-bottom: 1px solid #e1e8e5; }
+  .access-panel { min-height: 520px; }
+}
+
+@media (max-width: 600px) {
+  .product-panel { min-height: auto; padding: 116px 24px 38px; }
+  .brand { top: 27px; left: 24px; }
+  .brand small { font-size: 7px; }
+  .product-copy h1 { font-size: clamp(34px, 10vw, 45px); }
+  .product-copy > p:last-child { margin-top: 18px; font-size: 13px; }
+  .capability-flow { gap: 7px; margin-top: 34px; }
+  .capability-flow .capability-item { padding: 7px 9px; font-size: 10px; }
+  .capability-flow i { display: none; }
+  .access-panel { min-height: auto; padding: 56px 24px; }
+}
 </style>
