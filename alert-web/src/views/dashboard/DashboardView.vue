@@ -66,7 +66,7 @@
     </section>
 
     <section class="grid primary-grid">
-      <article class="panel runtime-panel">
+      <article v-if="isAdmin" class="panel runtime-panel">
         <div class="panel-head">
           <div>
             <strong>系统资源使用</strong>
@@ -74,7 +74,7 @@
           </div>
           <span class="status-tag" :class="statusClass">{{ healthLabel }}</span>
         </div>
-        <div class="resource-list">
+        <div v-if="overview.maintenance.available" class="resource-list">
           <div v-for="item in resourceItems" :key="item.label" class="resource-item">
             <div class="resource-top">
               <span>{{ item.label }}</span>
@@ -86,6 +86,7 @@
             <small>{{ item.meta }}</small>
           </div>
         </div>
+        <LuxEmpty v-else title="资源状态未知" description="暂时无法读取系统资源使用情况" />
         <div class="runtime-foot">
           <div>
             <small>设备运行时间</small>
@@ -228,6 +229,7 @@ const overview = reactive({
   automation: { scenarioCount: 0, todayRuns: 0, passRate: 0, failedSteps: 0, running: 0 },
   health: { status: 'UNKNOWN' },
   maintenance: {
+    available: false,
     cpuPercent: 0,
     memoryPercent: 0,
     diskPercent: 0,
@@ -411,6 +413,7 @@ const load = async () => {
     }
     if (maintenanceResult.status === 'fulfilled') {
       Object.assign(overview.maintenance, {
+        available: true,
         cpuPercent: Number(maintenanceResult.value?.cpuPercent || 0),
         memoryPercent: Number(maintenanceResult.value?.memoryPercent || 0),
         diskPercent: Number(maintenanceResult.value?.diskPercent || 0),

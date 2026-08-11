@@ -7,7 +7,7 @@ const routes = [
     component: () => import('../views/layout/PlatformLayout.vue'),
     redirect: '/dashboard',
     children: [
-      { path: 'dashboard', component: () => import('../views/dashboard/DashboardView.vue'), meta: { title: '安全态势' } },
+      { path: 'dashboard', component: () => import('../views/dashboard/DashboardView.vue'), meta: { title: '平台运行总览' } },
       { path: 'debug', component: () => import('../views/alert/AlertListView.vue'), meta: { title: '接口调试' } },
       { path: 'automation', component: () => import('../views/automation/AutomationTestView.vue'), meta: { title: '自动化测试' } },
       { path: 'alerts', redirect: '/debug' },
