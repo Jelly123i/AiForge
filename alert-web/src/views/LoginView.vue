@@ -104,8 +104,8 @@ const submit = async () => {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(420px, .8fr);
   overflow: hidden;
-  color: #1b2424;
-  background: #f5f7f6;
+  color: #1b1d27;
+  background: #f8f8ff;
 }
 
 .product-panel {
@@ -116,16 +116,16 @@ const submit = async () => {
   justify-content: center;
   padding: clamp(42px, 7vw, 104px);
   overflow: hidden;
-  border-right: 1px solid #e1e8e5;
+  border-right: 1px solid #e7e8ee;
   background:
-    linear-gradient(135deg, rgba(45, 123, 103, .08), transparent 48%),
-    #f8faf9;
+    linear-gradient(135deg, rgba(91, 85, 231, .08), transparent 48%),
+    #fafaff;
 
   &::before,
   &::after {
     content: '';
     position: absolute;
-    border: 1px solid rgba(45, 123, 103, .12);
+    border: 1px solid rgba(91, 85, 231, .12);
     border-radius: 50%;
     pointer-events: none;
   }
@@ -149,14 +149,14 @@ const submit = async () => {
     place-items: center;
     border-radius: 10px;
     color: #fff;
-    background: #2d7b67;
+    background: #5b55e7;
     font-size: 17px;
     font-weight: 750;
   }
 
   div { display: flex; flex-direction: column; gap: 3px; }
-  strong { color: #192321; font-size: 18px; letter-spacing: .14em; }
-  small { color: #86938e; font-size: 8px; letter-spacing: .16em; }
+  strong { color: #1b1d27; font-size: 18px; letter-spacing: .14em; }
+  small { color: #9296a3; font-size: 8px; letter-spacing: .16em; }
 }
 
 .product-copy {
@@ -166,7 +166,7 @@ const submit = async () => {
 
   .eyebrow {
     margin: 0 0 18px;
-    color: #2d7b67;
+    color: #5b55e7;
     font-size: 10px;
     font-weight: 700;
     letter-spacing: .16em;
@@ -175,19 +175,19 @@ const submit = async () => {
   h1 {
     max-width: 620px;
     margin: 0;
-    color: #17211f;
+    color: #171923;
     font-size: clamp(42px, 4.4vw, 70px);
     font-weight: 650;
     line-height: 1.16;
     letter-spacing: -.06em;
 
-    em { display: block; color: #2d7b67; font-style: normal; }
+    em { display: block; color: #5b55e7; font-style: normal; }
   }
 
   > p:last-child {
     max-width: 500px;
     margin: 24px 0 0;
-    color: #66736f;
+    color: #747986;
     font-size: 14px;
     line-height: 1.9;
   }
@@ -202,13 +202,13 @@ const submit = async () => {
   gap: 10px;
   max-width: 700px;
   margin-top: 58px;
-  color: #54645f;
+  color: #656978;
 
   .capability-item {
     padding: 8px 11px;
-    border: 1px solid #dce6e2;
+    border: 1px solid #e0e0f4;
     border-radius: 6px;
-    background: rgba(255, 255, 255, .62);
+    background: rgba(255, 255, 255, .74);
     font-size: 11px;
     line-height: 1;
     white-space: nowrap;
@@ -219,7 +219,7 @@ const submit = async () => {
     height: 1px;
     position: relative;
     flex: 0 0 18px;
-    background: #9db9af;
+    background: #b6b3ef;
 
     &::after {
       content: '';
@@ -228,8 +228,8 @@ const submit = async () => {
       position: absolute;
       top: -1.5px;
       right: 0;
-      border-top: 1px solid #679e8f;
-      border-right: 1px solid #679e8f;
+      border-top: 1px solid #7a75e7;
+      border-right: 1px solid #7a75e7;
       transform: rotate(45deg);
     }
   }
@@ -249,21 +249,21 @@ const submit = async () => {
 
   p {
     margin: 0 0 17px;
-    color: #2d7b67;
+    color: #5b55e7;
     font-size: 9px;
     font-weight: 700;
     letter-spacing: .16em;
   }
 
-  h2 { margin: 0 0 8px; color: #1b2422; font-size: 30px; font-weight: 650; letter-spacing: -.035em; }
-  span { color: #8a9692; font-size: 12px; }
+  h2 { margin: 0 0 8px; color: #1b1d27; font-size: 30px; font-weight: 650; letter-spacing: -.035em; }
+  span { color: #9296a3; font-size: 12px; }
 }
 
-.field-label { display: block; margin-bottom: 8px; color: #61706b; font-size: 11px; font-weight: 600; }
+.field-label { display: block; margin-bottom: 8px; color: #666b78; font-size: 11px; font-weight: 600; }
 .access-panel :deep(.el-form-item) { margin-bottom: 20px; }
 .access-panel :deep(.el-input__wrapper) { min-height: 48px; padding: 0 13px; }
-.access-panel :deep(.el-input__prefix) { color: #7b8985; }
-.access-panel :deep(.el-checkbox__label) { color: #74817d; font-size: 11px; }
+.access-panel :deep(.el-input__prefix) { color: #858995; }
+.access-panel :deep(.el-checkbox__label) { color: #737783; font-size: 11px; }
 
 .login-options { margin: -2px 0 24px; }
 
@@ -272,17 +272,17 @@ const submit = async () => {
   height: 48px;
   border: 0;
   border-radius: 8px;
-  background: #2d7b67;
-  box-shadow: 0 10px 22px rgba(45, 123, 103, .16);
+  background: #5b55e7;
+  box-shadow: 0 10px 22px rgba(91, 85, 231, .16);
   font-size: 13px;
   letter-spacing: .04em;
 
   span { display: inline-flex; align-items: center; gap: 10px; }
-  &:hover { background: #246a59; }
-  &:focus-visible { outline: 3px solid rgba(45, 123, 103, .28); outline-offset: 3px; }
+  &:hover { background: #4c46d8; }
+  &:focus-visible { outline: 3px solid rgba(91, 85, 231, .28); outline-offset: 3px; }
 }
 
-.access-panel :deep(.el-input__wrapper:focus-within) { outline: 3px solid rgba(45, 123, 103, .12); outline-offset: 2px; }
+.access-panel :deep(.el-input__wrapper:focus-within) { outline: 3px solid rgba(91, 85, 231, .12); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .capability-flow i::after { animation: capability-flow 2.2s ease-in-out infinite; }
@@ -294,7 +294,7 @@ const submit = async () => {
 
 @media (max-width: 900px) {
   .login-page { grid-template-columns: 1fr; overflow: visible; }
-  .product-panel { min-height: 430px; padding: 132px clamp(32px, 7vw, 72px) 58px; border-right: 0; border-bottom: 1px solid #e1e8e5; }
+  .product-panel { min-height: 430px; padding: 132px clamp(32px, 7vw, 72px) 58px; border-right: 0; border-bottom: 1px solid #e7e8ee; }
   .access-panel { min-height: 520px; }
 }
 
