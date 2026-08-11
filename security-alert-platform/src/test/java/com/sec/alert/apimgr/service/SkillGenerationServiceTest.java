@@ -70,6 +70,9 @@ class SkillGenerationServiceTest {
         assertThat(generated.files().get(".env.example"))
                 .contains("AUTHORIZATION=", "API_KEY=")
                 .doesNotContain("debug-token", "query-secret", "session-secret", "response-token");
+        assertThat(generated.files().get("SKILL.md"))
+                .startsWith("---\nname: create-item\ndescription: \"Replay the item API\"\n---\n")
+                .contains("# Create item");
         assertThat(generated.files().values()).noneMatch(content -> content.contains("debug-token")
                 || content.contains("query-secret") || content.contains("session-secret") || content.contains("response-token"));
         assertThat(generated.files().get("scripts/invoke.py"))

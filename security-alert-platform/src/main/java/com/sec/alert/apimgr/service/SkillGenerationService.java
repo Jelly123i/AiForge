@@ -272,7 +272,13 @@ public class SkillGenerationService {
     private String renderSkill(String name, String description, String sourceType, Map<String, String> variables) {
         String variablesText = variables.isEmpty() ? "- No environment variables are required." : variables.keySet().stream()
                 .map(variable -> "- Set `" + variable + "` before replay.").reduce("", (left, right) -> left + right + "\n");
-        return "# " + name + "\n\n"
+        String metadataName = skillMetadataName(name);
+        String metadataDescription = description.isBlank() ? "Replay a recorded REST API flow" : description;
+        return "---\n"
+                + "name: " + metadataName + "\n"
+                + "description: \"" + yamlValue(metadataDescription) + "\"\n"
+                + "---\n\n"
+                + "# " + name + "\n\n"
                 + "## Trigger\nUse this Skill when you need to replay the recorded REST " + sourceType.toLowerCase() + " flow.\n\n"
                 + "## Replay sequence\n1. Copy `.env.example` to your environment and set the required values.\n"
                 + "2. Run `python scripts/invoke.py`.\n"
@@ -280,6 +286,14 @@ public class SkillGenerationService {
                 + "## Environment variables\n" + variablesText + "\n"
                 + "## Validation\nConfirm the HTTP status and recorded assertions in `references/api-flow.md`.\n"
                 + (description.isBlank() ? "" : "\n" + description + "\n");
+    }
+
+    private String skillMetadataName(String name) {
+        String metadataName = name.toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("^-+|-+$", "");
+        if (metadataName.isBlank()) return "generated-skill";
+        return metadataName.length() > 64 ? metadataName.substring(0, 64).replaceAll("-+$", "") : metadataName;
     }
 
     private String renderAgentYaml(String name, String description) {
