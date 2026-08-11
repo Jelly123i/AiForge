@@ -5,6 +5,7 @@
         <el-menu-item index="/dashboard"><el-icon><DataAnalysis /></el-icon><span>总览</span></el-menu-item>
         <el-menu-item index="/debug"><el-icon><Connection /></el-icon><span>接口调试</span></el-menu-item>
         <el-menu-item index="/automation"><el-icon><VideoPlay /></el-icon><span>自动化测试</span></el-menu-item>
+        <el-menu-item index="/skills"><el-icon><Document /></el-icon><span>Skill 管理</span></el-menu-item>
         <el-sub-menu index="resources">
           <template #title><el-icon><Coin /></el-icon><span>资源</span></template>
           <el-menu-item index="/resources/applications">应用</el-menu-item>
@@ -139,7 +140,7 @@
 </template>
 
 <script setup>
-import { ArrowDown, Coin, Connection, DataAnalysis, InfoFilled, Lock, Monitor, Refresh, Setting, SwitchButton, VideoPlay } from '@element-plus/icons-vue'
+import { ArrowDown, Coin, Connection, DataAnalysis, Document, InfoFilled, Lock, Monitor, Refresh, Setting, SwitchButton, VideoPlay } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'

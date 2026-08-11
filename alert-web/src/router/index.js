@@ -10,6 +10,7 @@ const routes = [
       { path: 'dashboard', component: () => import('../views/dashboard/DashboardView.vue'), meta: { title: '安全态势' } },
       { path: 'debug', component: () => import('../views/alert/AlertListView.vue'), meta: { title: '接口调试' } },
       { path: 'automation', component: () => import('../views/automation/AutomationTestView.vue'), meta: { title: '自动化测试' } },
+      { path: 'skills', component: () => import('../views/apimgr/SkillView.vue'), meta: { title: 'Skill 管理' } },
       { path: 'alerts', redirect: '/debug' },
       { path: 'resources/applications', component: () => import('../views/resource/ApplicationView.vue'), meta: { title: '应用资源' } },
       { path: 'apis', component: () => import('../views/apimgr/ApiListView.vue'), meta: { title: 'API 管理' } },
