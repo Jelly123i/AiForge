@@ -91,7 +91,7 @@ public class SkillGenerationService {
         Map<String, Object> flow = new LinkedHashMap<>();
         flow.put("sourceType", sourceType);
         if ("AUTOMATION_RUN".equals(sourceType)) {
-            flow.put("steps", automationSteps(payload));
+            flow.put("steps", automationReplayableSteps(payload));
         } else {
             flow.put("request", payload.get("request"));
             flow.put("assertions", payload.getOrDefault("assertions", List.of()));
@@ -122,8 +122,9 @@ public class SkillGenerationService {
                 + "        value = value[int(part)] if isinstance(value, list) else value[part]\n"
                 + "    return value\n\n"
                 + "def matches(assertion, status, body, headers, duration_ms):\n"
-                + "    if assertion.get('expected') is None:\n        return assertion.get('passed') is not False\n"
-                + "    source = str(assertion.get('source', 'STATUS')).upper()\n"
+                + "    if assertion.get('expected') is None or str(assertion.get('source', '')).upper() not in ('STATUS', 'BODY', 'HEADER', 'TIME'):\n"
+                + "        return True\n"
+                + "    source = str(assertion.get('source')).upper()\n"
                 + "    if source == 'BODY':\n        actual = value_at(body, assertion.get('expression'))\n"
                 + "    elif source == 'HEADER':\n"
                 + "        name = str(assertion.get('expression', '')).lower()\n        actual = next((value for key, value in headers.items() if key.lower() == name), None)\n"
@@ -161,10 +162,16 @@ public class SkillGenerationService {
     }
 
     private boolean hasReplayableAutomationStep(Map<String, Object> payload) {
-        return automationSteps(payload).stream()
-                .map(this::asMap)
-                .map(step -> asMap(step.get("request")))
-                .anyMatch(request -> request.get("url") != null && !String.valueOf(request.get("url")).isBlank());
+        return !automationReplayableSteps(payload).isEmpty();
+    }
+
+    private List<Object> automationReplayableSteps(Map<String, Object> payload) {
+        List<Object> replayable = new ArrayList<>();
+        for (Object item : automationSteps(payload)) {
+            Map<String, Object> request = asMap(asMap(item).get("request"));
+            if (request.get("url") != null && !String.valueOf(request.get("url")).isBlank()) replayable.add(item);
+        }
+        return replayable;
     }
 
     private String renderApiFlow(String sourceType, Long sourceId, Map<String, Object> payload,

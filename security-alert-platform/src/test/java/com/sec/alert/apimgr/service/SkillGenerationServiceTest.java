@@ -87,6 +87,47 @@ class SkillGenerationServiceTest {
                 .hasMessageContaining("replayable REST steps");
     }
 
+    @Test
+    void preservesFailedHistoricalScriptTestsWithoutMakingThemReplayFailures() {
+        ApiExecutionService executionService = mock(ApiExecutionService.class);
+        Map<String, Object> trace = debugTrace();
+        trace.put("assertions", List.of(Map.of("type", "SCRIPT_TEST", "name", "historical failure", "passed", false)));
+        when(executionService.getExecutionTrace(72L)).thenReturn(trace);
+        SkillGenerationService service = new SkillGenerationService(executionService, mock(AutomationRunService.class),
+                new ObjectMapper(), new SkillSanitizer());
+
+        String runner = service.generateFromDebug(72L, "Script result", "", "admin")
+                .files().get("scripts/invoke.py");
+
+        assertThat(runner).contains("\"type\" : \"SCRIPT_TEST\"", "\"passed\" : false",
+                "assertion.get('expected') is None or", "return True");
+        assertThat(runner).doesNotContain("return assertion.get('passed') is not False");
+    }
+
+    @Test
+    void replaysOnlyAutomationStepsWithRequestUrlsWhileDocumentingPreCallFailures() throws Exception {
+        AutomationRunService runService = mock(AutomationRunService.class);
+        AutomationRunEntity run = new AutomationRunEntity();
+        run.setId(100L);
+        run.setRunStatus("FAILED");
+        run.setReportJson(new ObjectMapper().writeValueAsString(Map.of("stepResults", List.of(
+                step(1, "Replayable step", "https://api.example.test/ready", "token-one", true),
+                noRequestStep()
+        ))));
+        when(runService.getById(100L)).thenReturn(run);
+        SkillGenerationService service = new SkillGenerationService(mock(ApiExecutionService.class), runService,
+                new ObjectMapper(), new SkillSanitizer());
+
+        SkillGenerationService.GeneratedSkillPackage generated =
+                service.generateFromAutomation(100L, "Mixed run", "", "admin");
+
+        assertThat(generated.files().get("scripts/invoke.py"))
+                .contains("https://api.example.test/ready")
+                .doesNotContain("Pre-call failure", "\"request\" : null");
+        assertThat(generated.files().get("references/api-flow.md"))
+                .contains("Replayable step", "Pre-call failure", "connection refused");
+    }
+
     private Map<String, Object> debugTrace() {
         Map<String, Object> trace = new LinkedHashMap<>();
         trace.put("request", Map.of(
@@ -118,6 +159,15 @@ class SkillGenerationServiceTest {
         result.put("operationResults", List.of(Map.of("operation", "extract", "variable", "sessionId")));
         result.put("status", passed ? "PASSED" : "FAILED");
         result.put("error", passed ? "" : "token=" + token);
+        return result;
+    }
+
+    private static Map<String, Object> noRequestStep() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("sequence", 2);
+        result.put("stepName", "Pre-call failure");
+        result.put("status", "FAILED");
+        result.put("error", "connection refused");
         return result;
     }
 }

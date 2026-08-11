@@ -57,3 +57,24 @@
 ### Fix-round concerns
 
 - Java 21 and Maven remain unavailable, so the new focused tests need execution in a Java 21/Maven environment.
+
+## Fix round 2
+
+### Review findings addressed
+
+- The generated Python checker now skips historical assertions that have no replayable `expected` value and recognized HTTP source, while keeping those records in `FLOW` and the reference document. Assertions with replayable source/expected/operator data still run against the new response.
+- The generated runner now serializes only ordered automation steps that have a nonblank request URL. The full run report, including pre-call failures and skipped steps, remains in `references/api-flow.md` and its failure details.
+- Added focused tests for failed historical `SCRIPT_TEST` records and mixed automation reports with one replayable step plus one pre-call failure.
+
+### Commands and output
+
+1. `mvn '-Dtest=SkillGenerationServiceTest' test`
+   - Blocked: `mvn` is not installed or on `PATH` in this environment.
+2. `git diff --check`
+   - Passed with no whitespace errors.
+3. `git diff --cached --check`
+   - Passed with no whitespace errors before the fix-round commit.
+
+### Fix-round concerns
+
+- Java 21 and Maven remain unavailable, so the focused tests have not been compiled or executed in this workspace.
