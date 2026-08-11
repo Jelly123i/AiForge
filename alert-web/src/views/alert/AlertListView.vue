@@ -291,7 +291,7 @@
           <div class="split-handle">•••</div>
 
           <section class="response-section">
-            <header><strong>返回响应</strong><div><button class="history-button" @click="openHistory">请求历史</button><template v-if="response"><span :class="{ok:response.successful}">{{ response.successful?'成功':'失败' }} ({{ response.status }})</span><b>{{ response.costTime }} ms</b></template></div></header>
+            <header><strong>返回响应</strong><div><button class="history-button" @click="openHistory">请求历史</button><el-button v-if="response?.executionId" link type="primary" @click="generateSkillFromRestResponse">生成 Skill</el-button><template v-if="response"><span :class="{ok:response.successful}">{{ response.successful?'成功':'失败' }} ({{ response.status }})</span><b>{{ response.costTime }} ms</b></template></div></header>
             <nav v-if="response" class="response-nav"><button :class="{active:responseTab==='body'}" @click="responseTab='body'">Body</button><button :class="{active:responseTab==='headers'}" @click="responseTab='headers'">Headers</button><button :class="{active:responseTab==='request'}" @click="responseTab='request'">实际请求</button><button :class="{active:responseTab==='assertions'}" @click="responseTab='assertions'">断言 {{ response.assertions?.filter(item=>item.passed).length||0 }}/{{ response.assertions?.length||0 }}</button><button :class="{active:responseTab==='variables'}" @click="responseTab='variables'">变量</button><button :class="{active:responseTab==='operations'}" @click="responseTab='operations'">执行记录 {{ response.operationResults?.length||0 }}</button></nav>
             <pre v-if="response">{{ responseContent }}</pre>
             <div v-else class="response-empty"><span><el-icon><Promotion /></el-icon></span><p>点击“发送”按钮获取返回结果</p></div>
@@ -394,9 +394,13 @@
 import { Lock, Promotion, Refresh, Search, UploadFilled } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { callApi, closeDebugWebSocket, connectDebugWebSocket, createApiEnvironment, deleteApiEnvironment, getApiEnvironments, getApiLogs, getApis, getDebugWebSocketMessages, invokeDebugGrpc, sendDebugWebSocket, updateApi, updateApiEnvironment } from '../../api/apimgr'
+import { generateSkillFromDebug } from '../../api/skill'
 import LuxEmpty from '../../components/LuxEmpty.vue'
 import { addOperationLog } from '../../utils/audit'
+
+const router=useRouter()
 
 const requestTabs=[{name:'params',label:'Params'},{name:'body',label:'Body'},{name:'headers',label:'Headers'},{name:'cookies',label:'Cookies'},{name:'auth',label:'Auth'},{name:'pre',label:'前置操作'},{name:'post',label:'后置操作'},{name:'settings',label:'设置'}]
 const debugProtocols=[{label:'HTTP',value:'HTTP'},{label:'WebSocket',value:'WEBSOCKET'},{label:'gRPC',value:'GRPC'}]
@@ -653,6 +657,24 @@ const sendRequest=async()=>{
     addOperationLog({module:'接口调试',feature:'发送请求',action:`调用平台接口：${selectedApi.value.apiName}（HTTP ${response.value.status}，${response.value.costTime}ms）`})
   }catch(error){ElMessage.error(error.message||'请求发送失败')}
   finally{sending.value=false}
+}
+const isDuplicateSkillSource=error=>Number(error?.response?.status||error?.status||error?.code)===409
+const generateSkillFromRestResponse=async()=>{
+  const executionId=response.value?.executionId
+  if(!executionId) return
+  try{
+    const {value:name}=await ElMessageBox.prompt('请输入 Skill 名称','生成 Skill',{inputValue:`${selectedApi.value?.apiName||'REST 调试'} Skill`,inputPattern:/\S+/,inputErrorMessage:'Skill 名称不能为空'})
+    const {value:description}=await ElMessageBox.prompt('请输入 Skill 描述','生成 Skill',{inputValue:`基于 ${selectedApi.value?.apiName||'REST'} 调试结果生成`,inputPattern:/\S+/,inputErrorMessage:'Skill 描述不能为空'})
+    const payload={name:name.trim(),description:description.trim()}
+    try{await generateSkillFromDebug(executionId,{...payload,replace:false})}
+    catch(error){
+      if(!isDuplicateSkillSource(error)) throw error
+      await ElMessageBox.confirm('该调试结果已生成 Skill，是否覆盖？','生成 Skill',{type:'warning'})
+      await generateSkillFromDebug(executionId,{...payload,replace:true})
+    }
+    ElMessage.success('Skill 已生成，正在打开 Skill 管理')
+    router.push('/skills')
+  }catch(error){if(error!=='cancel'&&error!=='close') ElMessage.error(error.message||'Skill 生成失败')}
 }
 const saveRequestConfig=async()=>{
   saving.value=true
