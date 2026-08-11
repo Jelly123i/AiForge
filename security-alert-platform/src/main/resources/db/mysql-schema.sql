@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS sec_api_call_log (
     api_id BIGINT NOT NULL,
     call_type VARCHAR(30) NOT NULL,
     request_param TEXT,
+    trace_json TEXT,
     response_status INT NOT NULL,
     cost_time INT NOT NULL,
     error_msg VARCHAR(500),
