@@ -136,7 +136,7 @@
         <LuxEmpty v-if="!report.stepResults.length && runData.runStatus !== 'RUNNING'" title="暂无步骤结果" description="本次运行未产生可展示的接口结果" />
         <div v-if="!report.stepResults.length && runData.runStatus === 'RUNNING'" class="waiting"><el-icon class="is-loading"><Loading /></el-icon><span>正在准备第一个接口步骤…</span></div>
       </div>
-      <template #footer><el-button :disabled="runData.runStatus === 'RUNNING'" @click="runVisible=false">关闭报告</el-button></template>
+      <template #footer><el-button v-if="canGenerateSkillFromRun" type="primary" @click="generateSkillFromRun">生成 Skill</el-button><el-button :disabled="runData.runStatus === 'RUNNING'" @click="runVisible=false">关闭报告</el-button></template>
     </el-dialog>
 
     <el-drawer v-model="historyVisible" title="测试运行记录" size="680px">
@@ -159,15 +159,19 @@
 import { ArrowDown, ArrowUp, CircleCheck, CircleClose, Collection, Delete, Guide, Loading, Plus, Search, VideoPlay } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   createAutomationScenario, deleteAutomationScenario, getAutomationRun, getAutomationRuns,
   getAutomationScenarios, getAutomationStatistics, runAutomationScenario, updateAutomationScenario
 } from '../../api/automation'
 import { getApiEnvironments, getApis } from '../../api/apimgr'
 import { getApplications } from '../../api/resource'
+import { generateSkillFromAutomation } from '../../api/skill'
 import LuxEmpty from '../../components/LuxEmpty.vue'
 import PageHeader from '../../components/PageHeader.vue'
 import { addOperationLog } from '../../utils/audit'
+
+const router=useRouter()
 
 const RunStatus = defineComponent({
   props: { status: String },
@@ -189,6 +193,7 @@ const historyQuery=reactive({pageNum:1,pageSize:20})
 let runTimer
 
 const progressStatus=computed(()=>runData.runStatus==='FAILED'?'exception':runData.runStatus==='PASSED'?'success':'')
+const canGenerateSkillFromRun=computed(()=>Boolean(runData.id)&&runData.runStatus!=='RUNNING')
 const parseJson=(value,fallback)=>{try{return typeof value==='string'?JSON.parse(value||''):value||fallback}catch{return fallback}}
 const uuid=()=>globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random().toString(16).slice(2)}`
 const formatDuration=value=>{const ms=Number(value||0);return ms>=1000?`${(ms/1000).toFixed(ms>=10000?0:1)} 秒`:`${ms} ms`}
@@ -258,6 +263,23 @@ const startRun=async row=>{
   }catch(error){runVisible.value=false;throw error}
 }
 const showRun=row=>{stopPolling();applyRun(row);runVisible.value=true;if(row.runStatus==='RUNNING')runTimer=setInterval(()=>pollRun(row.id).catch(()=>{}),900)}
+const generateSkillFromRun=async()=>{
+  if(!canGenerateSkillFromRun.value) return
+  try{
+    const scenarioName=runData.scenarioName||currentScenario.scenarioName||'自动化场景'
+    const {value:name}=await ElMessageBox.prompt('请输入 Skill 名称','生成 Skill',{inputValue:`${scenarioName} Skill`,inputPattern:/\S+/,inputErrorMessage:'Skill 名称不能为空'})
+    const {value:description}=await ElMessageBox.prompt('请输入 Skill 描述','生成 Skill',{inputValue:currentScenario.description||`基于 ${scenarioName} 运行报告生成`,inputPattern:/\S+/,inputErrorMessage:'Skill 描述不能为空'})
+    const payload={name:name.trim(),description:description.trim()}
+    try{await generateSkillFromAutomation(runData.id,{...payload,replace:false})}
+    catch(error){
+      if(Number(error?.response?.status||error?.status||error?.code)!==409) throw error
+      await ElMessageBox.confirm('该运行报告已生成 Skill，是否覆盖？','生成 Skill',{type:'warning'})
+      await generateSkillFromAutomation(runData.id,{...payload,replace:true})
+    }
+    ElMessage.success('Skill 已生成，正在打开 Skill 管理')
+    router.push('/skills')
+  }catch(error){if(error!=='cancel'&&error!=='close') ElMessage.error(error.message||'Skill 生成失败')}
+}
 const loadHistory=async()=>{historyLoading.value=true;try{const data=await getAutomationRuns({...historyQuery,scenarioId:currentScenario.id});historyRows.value=data.list||[];historyTotal.value=data.total||0}finally{historyLoading.value=false}}
 const openHistory=async row=>{Object.assign(currentScenario,row);historyQuery.pageNum=1;historyVisible.value=true;await loadHistory()}
 onMounted(()=>Promise.all([load(),loadApplications()]))

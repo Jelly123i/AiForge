@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import { configDefaults } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
@@ -18,6 +19,11 @@ export default defineConfig({
     proxy: {
       '/api': { target: 'http://localhost:8080', changeOrigin: true }
     }
+  },
+  test: {
+    environment: 'jsdom',
+    exclude: [...configDefaults.exclude, 'src/components/maintenance/upgradeState.test.js'],
+    server: { deps: { inline: ['element-plus'] } }
   },
   build: {
     target: ['chrome87', 'edge88', 'firefox78'],

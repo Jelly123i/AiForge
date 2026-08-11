@@ -17,6 +17,7 @@ public class ApiCallLogEntity extends BaseEntity {
     private Long apiId;
     private String callType;
     private String requestParam;
+    private String traceJson;
     private Integer responseStatus;
     private Integer costTime;
     private String errorMsg;

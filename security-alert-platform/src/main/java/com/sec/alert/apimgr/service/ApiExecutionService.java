@@ -10,7 +10,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -52,12 +55,15 @@ public class ApiExecutionService {
         long started = System.nanoTime();
         try {
             HttpApiExecutor.HttpResult result = httpApiExecutor.execute(api, params);
-            saveLog(api, callType, writeJson(safeLogParams(params)), result.statusCode(), started,
-                    result.successful() ? null : truncate(result.body()), operator);
+            int duration = (int) ((System.nanoTime() - started) / 1_000_000);
+            ApiCallLogEntity log = saveLog(api, callType, writeJson(safeLogParams(params)), result.statusCode(), duration,
+                    result.successful() ? null : safeText(result.body()), operator,
+                    writeJson(executionTrace(result, duration)));
             return Map.of(
+                    "executionId", log.getId(),
                     "status", result.statusCode(),
                     "successful", result.successful(),
-                    "costTime", (System.nanoTime() - started) / 1_000_000,
+                    "costTime", duration,
                     "headers", result.headers(),
                     "body", result.body(),
                     "request", result.request(),
@@ -66,7 +72,7 @@ public class ApiExecutionService {
                     "operationResults", result.operationResults()
             );
         } catch (Exception e) {
-            saveLog(api, callType, writeJson(safeLogParams(params)), 500, started, truncate(e.getMessage()), operator);
+            saveLog(api, callType, writeJson(safeLogParams(params)), 500, started, safeText(e.getMessage()), operator);
             throw e;
         }
     }
@@ -76,19 +82,39 @@ public class ApiExecutionService {
         saveLog(api, type, params, status, started, error, null);
     }
 
-    private void saveLog(ApiInterfaceEntity api, String type, String params, int status,
+    private ApiCallLogEntity saveLog(ApiInterfaceEntity api, String type, String params, int status,
                          long started, String error, String operator) {
+        return saveLog(api, type, params, status, (int) ((System.nanoTime() - started) / 1_000_000), error, operator, null);
+    }
+
+    private ApiCallLogEntity saveLog(ApiInterfaceEntity api, String type, String params, int status,
+                         int costTime, String error, String operator, String traceJson) {
         ApiCallLogEntity log = new ApiCallLogEntity();
         log.setApiId(api.getId());
         log.setCallType(type);
         log.setRequestParam(params);
         log.setResponseStatus(status);
-        log.setCostTime((int) ((System.nanoTime() - started) / 1_000_000));
+        log.setCostTime(costTime);
         log.setErrorMsg(error);
+        log.setTraceJson(traceJson);
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         log.setOperator(operator != null ? operator : authentication == null ? "system" : authentication.getName());
         log.setCallTime(LocalDateTime.now());
         logService.save(log);
+        return log;
+    }
+
+    public Map<String, Object> getExecutionTrace(Long executionId) {
+        ApiCallLogEntity log = logService.getById(executionId);
+        if (log == null || log.getTraceJson() == null || log.getTraceJson().isBlank()) {
+            throw new BusinessException(404, "执行记录不存在或不包含 REST 调用轨迹");
+        }
+        try {
+            Map<String, Object> trace = objectMapper.readValue(log.getTraceJson(), Map.class);
+            return sanitizeMap(trace);
+        } catch (Exception e) {
+            throw new BusinessException(404, "执行记录不存在或不包含 REST 调用轨迹");
+        }
     }
 
     private String writeJson(Object value) {
@@ -104,23 +130,58 @@ public class ApiExecutionService {
         return text.substring(0, 500);
     }
 
+    private String safeText(String text) {
+        return truncate((String) sanitize(text));
+    }
+
     private Map<String, Object> safeLogParams(Map<String, Object> params) {
-        Map<String, Object> safe = new LinkedHashMap<>(params);
-        safe.remove("__environment");
-        safe.remove("__cookies");
-        Object headersValue = safe.get("__headers");
-        if (headersValue instanceof Map<?, ?> headers) {
-            Map<String, Object> masked = new LinkedHashMap<>();
-            headers.forEach((key, value) -> {
-                String name = String.valueOf(key);
-                boolean secret = name.equalsIgnoreCase("authorization")
-                        || name.equalsIgnoreCase("cookie")
-                        || name.toLowerCase().contains("token")
-                        || name.toLowerCase().contains("key");
-                masked.put(name, secret ? "******" : value);
-            });
-            safe.put("__headers", masked);
+        return sanitizeMap(params);
+    }
+
+    private Map<String, Object> executionTrace(HttpApiExecutor.HttpResult result, int duration) {
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("status", result.statusCode());
+        response.put("headers", sanitize(result.headers()));
+        response.put("body", sanitize(result.body()));
+        Map<String, Object> trace = new LinkedHashMap<>();
+        trace.put("request", sanitize(result.request()));
+        trace.put("response", response);
+        trace.put("variables", sanitize(result.variables()));
+        trace.put("assertions", sanitize(result.assertions()));
+        trace.put("operationResults", sanitize(result.operationResults()));
+        trace.put("status", result.statusCode());
+        trace.put("duration", duration);
+        return trace;
+    }
+
+    private Map<String, Object> sanitizeMap(Map<?, ?> value) {
+        Map<String, Object> sanitized = new LinkedHashMap<>();
+        if (value == null) return sanitized;
+        value.forEach((key, item) -> {
+            String name = String.valueOf(key);
+            if (name.equalsIgnoreCase("__environment") || name.equalsIgnoreCase("__cookies")) return;
+            sanitized.put(name, isSensitive(name) ? "******" : sanitize(item));
+        });
+        return sanitized;
+    }
+
+    private Object sanitize(Object value) {
+        if (value instanceof Map<?, ?> map) return sanitizeMap(map);
+        if (value instanceof Collection<?> collection) {
+            List<Object> sanitized = new ArrayList<>();
+            collection.forEach(item -> sanitized.add(sanitize(item)));
+            return sanitized;
         }
-        return safe;
+        if (value instanceof String text) {
+            return text.replaceAll("(?i)([\\\"']?(?:authorization|cookie|token|key|secret|password)[\\\"']?\\s*[=:]\\s*)(?:\\\"(?:\\\\.|[^\\\"\\\\])*\\\"|'(?:\\\\.|[^'\\\\])*'|[^,;}&\\r\\n]*)", "$1******");
+        }
+        return value;
+    }
+
+    private boolean isSensitive(String name) {
+        String normalized = name.toLowerCase();
+        return normalized.equals("authorization") || normalized.contains("cookie")
+                || normalized.contains("token") || normalized.contains("key")
+                || normalized.contains("secret") || normalized.contains("password");
     }
 }
