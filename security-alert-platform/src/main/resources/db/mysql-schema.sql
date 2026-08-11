@@ -148,3 +148,20 @@ CREATE TABLE IF NOT EXISTS sec_api_test_run (
     KEY idx_test_run_scenario_time (scenario_id, start_time),
     KEY idx_test_run_status (run_status)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sec_generated_skill (
+    id BIGINT PRIMARY KEY,
+    skill_name VARCHAR(150) NOT NULL,
+    description VARCHAR(1000),
+    source_type VARCHAR(30) NOT NULL,
+    source_id BIGINT NOT NULL,
+    protocol VARCHAR(20) NOT NULL,
+    files_json LONGTEXT NOT NULL,
+    environment_variables_json LONGTEXT NOT NULL,
+    operator VARCHAR(100),
+    create_time DATETIME NOT NULL,
+    update_time DATETIME NOT NULL,
+    deleted TINYINT NOT NULL DEFAULT 0,
+    KEY idx_generated_skill_source (source_type, source_id),
+    KEY idx_generated_skill_name (skill_name)
+) ENGINE=InnoDB;

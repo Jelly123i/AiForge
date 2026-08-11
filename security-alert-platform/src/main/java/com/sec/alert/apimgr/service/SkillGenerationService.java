@@ -2,19 +2,28 @@ package com.sec.alert.apimgr.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.sec.alert.apimgr.entity.AutomationRunEntity;
+import com.sec.alert.apimgr.entity.GeneratedSkillEntity;
+import com.sec.alert.apimgr.mapper.GeneratedSkillMapper;
 import com.sec.alert.core.common.BusinessException;
-import lombok.RequiredArgsConstructor;
+import com.sec.alert.core.common.PageResult;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 @Service
-@RequiredArgsConstructor
 public class SkillGenerationService {
     private static final List<String> REQUIRED_PATHS = List.of(
             "SKILL.md", "agents/openai.yaml", "scripts/invoke.py", "references/api-flow.md", ".env.example");
@@ -23,6 +32,23 @@ public class SkillGenerationService {
     private final AutomationRunService automationRunService;
     private final ObjectMapper objectMapper;
     private final SkillSanitizer sanitizer;
+    private final GeneratedSkillMapper skillMapper;
+
+    @Autowired
+    public SkillGenerationService(ApiExecutionService executionService, AutomationRunService automationRunService,
+                                  ObjectMapper objectMapper, SkillSanitizer sanitizer,
+                                  GeneratedSkillMapper skillMapper) {
+        this.executionService = executionService;
+        this.automationRunService = automationRunService;
+        this.objectMapper = objectMapper;
+        this.sanitizer = sanitizer;
+        this.skillMapper = skillMapper;
+    }
+
+    public SkillGenerationService(ApiExecutionService executionService, AutomationRunService automationRunService,
+                                  ObjectMapper objectMapper, SkillSanitizer sanitizer) {
+        this(executionService, automationRunService, objectMapper, sanitizer, null);
+    }
 
     public GeneratedSkillPackage generateFromDebug(Long executionId, String name, String description, String operator) {
         if (executionId == null) throw new BusinessException(400, "Execution ID is required");
@@ -37,6 +63,55 @@ public class SkillGenerationService {
             throw new BusinessException(400, "Only completed automation runs can generate Skills");
         }
         return generate("AUTOMATION_RUN", runId, name, description, operator, readReport(run.getReportJson()));
+    }
+
+    public GeneratedSkillDetail generateAndSaveFromDebug(Long executionId, String name, String description,
+                                                          boolean replace, String operator) {
+        return persist(generateFromDebug(executionId, name, description, operator), replace);
+    }
+
+    public GeneratedSkillDetail generateAndSaveFromAutomation(Long runId, String name, String description,
+                                                               boolean replace, String operator) {
+        return persist(generateFromAutomation(runId, name, description, operator), replace);
+    }
+
+    public PageResult<GeneratedSkillSummary> pageSkills(long pageNum, long pageSize, String keyword, String sourceType) {
+        LambdaQueryWrapper<GeneratedSkillEntity> query = new LambdaQueryWrapper<GeneratedSkillEntity>()
+                .like(keyword != null && !keyword.isBlank(), GeneratedSkillEntity::getSkillName, keyword)
+                .eq(sourceType != null && !sourceType.isBlank(), GeneratedSkillEntity::getSourceType, sourceType)
+                .orderByDesc(GeneratedSkillEntity::getUpdateTime);
+        Page<GeneratedSkillEntity> page = mapper().selectPage(new Page<>(pageNum, pageSize), query);
+        List<GeneratedSkillSummary> records = page.getRecords().stream().map(this::summary).toList();
+        return new PageResult<>(page.getTotal(), records, pageNum, pageSize);
+    }
+
+    public GeneratedSkillDetail detail(Long id) {
+        if (id == null) throw new BusinessException(400, "Skill ID is required");
+        GeneratedSkillEntity entity = mapper().selectById(id);
+        if (entity == null) throw new BusinessException(404, "Generated Skill does not exist");
+        return detail(entity);
+    }
+
+    public SkillArchive archive(Long id) {
+        GeneratedSkillDetail skill = detail(id);
+        Map<String, String> files = sanitizedFiles(skill.files());
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream(); ZipOutputStream zip = new ZipOutputStream(output)) {
+            for (Map.Entry<String, String> file : files.entrySet()) {
+                zip.putNextEntry(new ZipEntry(file.getKey()));
+                zip.write(file.getValue().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+            zip.finish();
+            return new SkillArchive(safeArchiveName(skill.skillName()), output.toByteArray());
+        } catch (IOException exception) {
+            throw new BusinessException(500, "Unable to package generated Skill");
+        }
+    }
+
+    public void delete(Long id) {
+        if (id == null || mapper().deleteById(id) == 0) {
+            throw new BusinessException(404, "Generated Skill does not exist");
+        }
     }
 
     private GeneratedSkillPackage generate(String sourceType, Long sourceId, String name, String description,
@@ -57,6 +132,97 @@ public class SkillGenerationService {
         files.put(".env.example", renderEnvironment(sanitized.environmentVariables()));
         return new GeneratedSkillPackage(safeName, safeDescription, sourceType, sourceId, "REST", files,
                 sanitized.environmentVariables(), operator == null ? "" : operator);
+    }
+
+    private GeneratedSkillDetail persist(GeneratedSkillPackage generated, boolean replace) {
+        GeneratedSkillMapper mapper = mapper();
+        GeneratedSkillEntity existing = mapper.selectOne(new LambdaQueryWrapper<GeneratedSkillEntity>()
+                .eq(GeneratedSkillEntity::getSourceType, generated.sourceType())
+                .eq(GeneratedSkillEntity::getSourceId, generated.sourceId()));
+        if (existing != null && !replace) {
+            throw new BusinessException(409, "A Generated Skill already exists for this source");
+        }
+
+        GeneratedSkillEntity entity = existing == null ? new GeneratedSkillEntity() : existing;
+        entity.setSkillName(generated.name());
+        entity.setDescription(generated.description());
+        entity.setSourceType(generated.sourceType());
+        entity.setSourceId(generated.sourceId());
+        entity.setProtocol(generated.protocol());
+        entity.setFilesJson(writeJson(sanitizedFiles(generated.files())));
+        entity.setEnvironmentVariablesJson(writeJson(environmentVariableNames(generated.environmentVariables())));
+        entity.setOperator(generated.operator());
+        if (existing == null) mapper.insert(entity);
+        else mapper.updateById(entity);
+        return detail(entity);
+    }
+
+    private GeneratedSkillSummary summary(GeneratedSkillEntity entity) {
+        return new GeneratedSkillSummary(entity.getId(), entity.getSkillName(), entity.getProtocol(),
+                entity.getSourceType(), entity.getSourceId(), entity.getOperator());
+    }
+
+    private GeneratedSkillDetail detail(GeneratedSkillEntity entity) {
+        return new GeneratedSkillDetail(entity.getId(), entity.getSkillName(), entity.getDescription(),
+                entity.getSourceType(), entity.getSourceId(), entity.getProtocol(), readFiles(entity.getFilesJson()),
+                readEnvironmentVariableNames(entity.getEnvironmentVariablesJson()), entity.getOperator());
+    }
+
+    private Map<String, String> readFiles(String json) {
+        try {
+            Map<String, String> files = objectMapper.readValue(json, new TypeReference<LinkedHashMap<String, String>>() {});
+            return sanitizedFiles(files);
+        } catch (Exception exception) {
+            throw new BusinessException(500, "Generated Skill files are invalid");
+        }
+    }
+
+    private List<String> readEnvironmentVariableNames(String json) {
+        try {
+            List<String> variables = objectMapper.readValue(json, new TypeReference<List<String>>() {});
+            return environmentVariableNames(variables);
+        } catch (Exception exception) {
+            throw new BusinessException(500, "Generated Skill environment variables are invalid");
+        }
+    }
+
+    private Map<String, String> sanitizedFiles(Map<String, String> files) {
+        if (files == null || !files.keySet().equals(Set.copyOf(REQUIRED_PATHS))) {
+            throw new BusinessException(500, "Generated Skill files are invalid");
+        }
+        Object cleaned = sanitizer.sanitize(new LinkedHashMap<>(files)).value();
+        if (!(cleaned instanceof Map<?, ?> values)) throw new BusinessException(500, "Generated Skill files are invalid");
+        Map<String, String> safeFiles = new LinkedHashMap<>();
+        for (String path : REQUIRED_PATHS) {
+            Object value = values.get(path);
+            if (!(value instanceof String text)) throw new BusinessException(500, "Generated Skill files are invalid");
+            safeFiles.put(path, text);
+        }
+        return safeFiles;
+    }
+
+    private List<String> environmentVariableNames(Map<String, String> variables) {
+        return environmentVariableNames(variables == null ? List.of() : new ArrayList<>(variables.keySet()));
+    }
+
+    private List<String> environmentVariableNames(List<String> variables) {
+        List<String> safeVariables = new ArrayList<>();
+        for (String variable : variables) {
+            if (variable != null && variable.matches("[A-Z][A-Z0-9_]*") && !safeVariables.contains(variable)) {
+                safeVariables.add(variable);
+            }
+        }
+        return List.copyOf(safeVariables);
+    }
+
+    private String safeArchiveName(String skillName) {
+        String safeName = skillName == null ? "skill" : skillName.replaceAll("[^A-Za-z0-9._-]", "_");
+        return (safeName.isBlank() ? "skill" : safeName) + ".zip";
+    }
+
+    private GeneratedSkillMapper mapper() {
+        if (skillMapper == null) throw new IllegalStateException("GeneratedSkillMapper is required for persistence");
+        return skillMapper;
     }
 
     private Map<String, Object> readReport(String reportJson) {
@@ -244,6 +410,25 @@ public class SkillGenerationService {
             return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(value);
         } catch (Exception exception) {
             throw new BusinessException(500, "Unable to render generated Skill");
+        }
+    }
+
+    public record GeneratedSkillSummary(Long id, String skillName, String protocol, String sourceType,
+                                        Long sourceId, String operator) {
+    }
+
+    public record GeneratedSkillDetail(Long id, String skillName, String description, String sourceType, Long sourceId,
+                                       String protocol, Map<String, String> files, List<String> environmentVariables,
+                                       String operator) {
+        public GeneratedSkillDetail {
+            files = Collections.unmodifiableMap(new LinkedHashMap<>(files));
+            environmentVariables = List.copyOf(environmentVariables);
+        }
+    }
+
+    public record SkillArchive(String fileName, byte[] content) {
+        public SkillArchive {
+            content = content.clone();
         }
     }
 

@@ -2,16 +2,22 @@ package com.sec.alert.apimgr.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sec.alert.apimgr.entity.AutomationRunEntity;
+import com.sec.alert.apimgr.entity.GeneratedSkillEntity;
+import com.sec.alert.apimgr.mapper.GeneratedSkillMapper;
 import com.sec.alert.core.common.BusinessException;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.ZipInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SkillGenerationServiceTest {
@@ -126,6 +132,84 @@ class SkillGenerationServiceTest {
                 .doesNotContain("Pre-call failure", "\"request\" : null");
         assertThat(generated.files().get("references/api-flow.md"))
                 .contains("Replayable step", "Pre-call failure", "connection refused");
+    }
+
+    @Test
+    void rejectsMissingDebugSourceAndRunningAutomationRunBeforePersistence() {
+        ApiExecutionService executionService = mock(ApiExecutionService.class);
+        GeneratedSkillMapper mapper = mock(GeneratedSkillMapper.class);
+        when(executionService.getExecutionTrace(404L)).thenThrow(new BusinessException(404, "Execution does not exist"));
+        AutomationRunService runService = mock(AutomationRunService.class);
+        AutomationRunEntity running = new AutomationRunEntity();
+        running.setRunStatus("RUNNING");
+        when(runService.getById(8L)).thenReturn(running);
+        SkillGenerationService service = new SkillGenerationService(executionService, runService,
+                new ObjectMapper(), new SkillSanitizer(), mapper);
+
+        assertThatThrownBy(() -> service.generateAndSaveFromDebug(404L, "Replay", "", false, "admin"))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("does not exist");
+        assertThatThrownBy(() -> service.generateAndSaveFromAutomation(404L, "Replay", "", false, "admin"))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("does not exist");
+        assertThatThrownBy(() -> service.generateAndSaveFromAutomation(8L, "Replay", "", false, "admin"))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("completed automation runs");
+        verify(mapper, never()).insert(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void rejectsDuplicateSourceUnlessReplacementWasRequested() {
+        ApiExecutionService executionService = mock(ApiExecutionService.class);
+        when(executionService.getExecutionTrace(71L)).thenReturn(debugTrace());
+        GeneratedSkillMapper mapper = mock(GeneratedSkillMapper.class);
+        GeneratedSkillEntity existing = new GeneratedSkillEntity();
+        existing.setId(3L);
+        when(mapper.selectOne(org.mockito.ArgumentMatchers.any())).thenReturn(existing);
+        SkillGenerationService service = new SkillGenerationService(executionService, mock(AutomationRunService.class),
+                new ObjectMapper(), new SkillSanitizer(), mapper);
+
+        assertThatThrownBy(() -> service.generateAndSaveFromDebug(71L, "Replay", "", false, "admin"))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo(409));
+        service.generateAndSaveFromDebug(71L, "Replacement", "", true, "admin");
+
+        verify(mapper).updateById(existing);
+        verify(mapper, never()).insert(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void archivesPersistedFilesInRequiredOrderWithoutSensitiveValues() throws Exception {
+        ObjectMapper objectMapper = new ObjectMapper();
+        GeneratedSkillEntity skill = new GeneratedSkillEntity();
+        skill.setId(7L);
+        skill.setSkillName("Replay orders");
+        skill.setDescription("");
+        skill.setSourceType("MANUAL_DEBUG");
+        skill.setSourceId(71L);
+        skill.setProtocol("REST");
+        skill.setOperator("admin");
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put("SKILL.md", "Authorization: Bearer real-token");
+        files.put("agents/openai.yaml", "name: replay");
+        files.put("scripts/invoke.py", "print('ok')");
+        files.put("references/api-flow.md", "token=real-token");
+        files.put(".env.example", "TOKEN=\n");
+        skill.setFilesJson(objectMapper.writeValueAsString(files));
+        skill.setEnvironmentVariablesJson("[\"TOKEN\"]");
+        GeneratedSkillMapper mapper = mock(GeneratedSkillMapper.class);
+        when(mapper.selectById(7L)).thenReturn(skill);
+        SkillGenerationService service = new SkillGenerationService(mock(ApiExecutionService.class), mock(AutomationRunService.class),
+                objectMapper, new SkillSanitizer(), mapper);
+
+        SkillGenerationService.SkillArchive archive = service.archive(7L);
+
+        assertThat(archive.fileName()).isEqualTo("Replay_orders.zip");
+        try (ZipInputStream input = new ZipInputStream(new ByteArrayInputStream(archive.content()))) {
+            assertThat(input.getNextEntry().getName()).isEqualTo("SKILL.md");
+            assertThat(new String(input.readAllBytes())).doesNotContain("real-token");
+            assertThat(input.getNextEntry().getName()).isEqualTo("agents/openai.yaml");
+            assertThat(input.getNextEntry().getName()).isEqualTo("scripts/invoke.py");
+            assertThat(input.getNextEntry().getName()).isEqualTo("references/api-flow.md");
+            assertThat(input.getNextEntry().getName()).isEqualTo(".env.example");
+        }
     }
 
     private Map<String, Object> debugTrace() {
