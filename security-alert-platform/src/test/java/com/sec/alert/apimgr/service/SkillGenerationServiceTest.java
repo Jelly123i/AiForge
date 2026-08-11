@@ -2,6 +2,7 @@ package com.sec.alert.apimgr.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sec.alert.apimgr.entity.AutomationRunEntity;
+import com.sec.alert.core.common.BusinessException;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -9,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -35,7 +37,8 @@ class SkillGenerationServiceTest {
         assertThat(generated.files().values()).noneMatch(content -> content.contains("debug-token")
                 || content.contains("query-secret") || content.contains("session-secret") || content.contains("response-token"));
         assertThat(generated.files().get("scripts/invoke.py"))
-                .contains("urllib.request", "os.environ", "def execute_request");
+                .contains("urllib.request", "os.environ", "def execute_request", "def check_assertions",
+                        "\"operator\" : \"EQUALS\"", "\"expected\" : \"201\"", "raise SystemExit(1)");
     }
 
     @Test
@@ -60,8 +63,28 @@ class SkillGenerationServiceTest {
         assertThat(generated.files().keySet()).containsExactly(
                 "SKILL.md", "agents/openai.yaml", "scripts/invoke.py", "references/api-flow.md", ".env.example");
         assertThat(flow.indexOf("Create session")).isLessThan(flow.indexOf("Read profile"));
-        assertThat(flow).contains("assertions", "passed").doesNotContain("step-one-secret", "step-two-secret", "session-token", "profile-token");
+        assertThat(flow).contains("assertions", "passed", "extract", "Failure details", "FAILED")
+                .doesNotContain("step-one-secret", "step-two-secret", "session-token", "profile-token");
+        assertThat(flow.substring(flow.indexOf("## Operations"))).contains("\"operation\" : \"extract\"");
+        assertThat(flow.substring(flow.indexOf("## Assertions"))).contains("\"passed\" : false");
+        assertThat(flow.substring(flow.indexOf("## Failure details"))).contains("\"stepName\" : \"Read profile\"");
         assertThat(generated.files().get(".env.example")).contains("SECRET=\n", "TOKEN=\n");
+    }
+
+    @Test
+    void rejectsCompletedAutomationRunsWithoutReplayableSteps() throws Exception {
+        AutomationRunService runService = mock(AutomationRunService.class);
+        AutomationRunEntity run = new AutomationRunEntity();
+        run.setId(99L);
+        run.setRunStatus("FAILED");
+        run.setReportJson(new ObjectMapper().writeValueAsString(Map.of("stepResults", List.of())));
+        when(runService.getById(99L)).thenReturn(run);
+        SkillGenerationService service = new SkillGenerationService(mock(ApiExecutionService.class), runService,
+                new ObjectMapper(), new SkillSanitizer());
+
+        assertThatThrownBy(() -> service.generateFromAutomation(99L, "Empty run", "", "admin"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("replayable REST steps");
     }
 
     private Map<String, Object> debugTrace() {
@@ -78,7 +101,9 @@ class SkillGenerationServiceTest {
                 "body", Map.of("token", "response-token", "id", "item-1")
         ));
         trace.put("variables", Map.of("token", "response-token"));
-        trace.put("assertions", List.of(Map.of("name", "created", "passed", true)));
+        trace.put("assertions", List.of(Map.of(
+                "source", "STATUS", "operator", "EQUALS", "expected", "201", "passed", true
+        )));
         trace.put("operationResults", List.of(Map.of("operation", "extract", "token", "response-token")));
         trace.put("status", 201);
         return trace;
@@ -90,6 +115,7 @@ class SkillGenerationServiceTest {
         result.put("stepName", name);
         result.put("request", Map.of("method", "GET", "url", url, "headers", Map.of("Authorization", "Bearer " + token)));
         result.put("assertions", List.of(Map.of("name", "status", "passed", passed)));
+        result.put("operationResults", List.of(Map.of("operation", "extract", "variable", "sessionId")));
         result.put("status", passed ? "PASSED" : "FAILED");
         result.put("error", passed ? "" : "token=" + token);
         return result;

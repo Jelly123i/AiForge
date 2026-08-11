@@ -34,3 +34,26 @@
 
 - Java 21 and Maven are unavailable in this environment, so focused tests have not been compiled or executed here.
 - The package is deliberately a DTO for this task because the persistence entity, mapper, schema, and controller belong to Task 3. Task 3 should adapt this DTO rather than regenerate content.
+
+## Fix round 1
+
+### Review findings addressed
+
+- Registered `SkillSanitizer` as a Spring `@Component`, so `SkillGenerationService` can receive its constructor dependency from the application context.
+- Included debug assertions in the generated Python `FLOW` and added a standard-library assertion checker for status, headers, body values, duration, and recorded operators. Failed checks produce a non-zero process exit.
+- Rejected completed automation reports that have no replayable request step with `BusinessException(400, ...)` rather than emitting an invalid runner.
+- Aggregated operations, assertions, and failure details from ordered automation `stepResults` in `references/api-flow.md`.
+- Added focused tests for the Spring bean, debug assertion payload/checker, nested automation report sections, and empty failed run rejection.
+
+### Commands and output
+
+1. `mvn '-Dtest=SkillSanitizerTest,SkillGenerationServiceTest' test`
+   - Blocked: `mvn` is not installed or on `PATH` in this environment.
+2. `git diff --check`
+   - Passed with no whitespace errors.
+3. `git diff --cached --check`
+   - Passed with no whitespace errors before the fix-round commit.
+
+### Fix-round concerns
+
+- Java 21 and Maven remain unavailable, so the new focused tests need execution in a Java 21/Maven environment.

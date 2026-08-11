@@ -1,6 +1,7 @@
 package com.sec.alert.apimgr.service;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,6 +10,11 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SkillSanitizerTest {
+    @Test
+    void isRegisteredAsASpringComponentForSkillGeneration() {
+        assertThat(SkillSanitizer.class.isAnnotationPresent(Component.class)).isTrue();
+    }
+
     @Test
     void replacesSensitiveFieldsAndCollectsStableEnvironmentVariables() {
         Map<String, Object> payload = new LinkedHashMap<>();

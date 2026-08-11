@@ -1,5 +1,7 @@
 package com.sec.alert.apimgr.service;
 
+import org.springframework.stereotype.Component;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -10,6 +12,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+@Component
 public class SkillSanitizer {
     private static final Pattern SENSITIVE_ASSIGNMENT = Pattern.compile(
             "(?i)([\\\"']?([a-z0-9_-]*(?:token|key|secret|password|cookie|authorization|session)[a-z0-9_-]*)[\\\"']?\\s*[:=]\\s*)(?!\\$\\{)(\\\"(?:\\\\.|[^\\\"])*\\\"|'(?:\\\\.|[^'])*'|[^,;}&\\]\\r\\n]+)");
