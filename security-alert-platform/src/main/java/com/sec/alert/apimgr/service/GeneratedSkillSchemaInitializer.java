@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -50,7 +51,7 @@ public class GeneratedSkillSchemaInitializer implements ApplicationRunner {
                 hasUniqueSourceIndex(connection.getMetaData(), connection.getCatalog())));
     }
 
-    private boolean hasTable(DatabaseMetaData metadata, String catalog) throws Exception {
+    private boolean hasTable(DatabaseMetaData metadata, String catalog) throws SQLException {
         for (String name : List.of("sec_generated_skill", "SEC_GENERATED_SKILL")) {
             try (ResultSet tables = metadata.getTables(catalog, null, name, new String[]{"TABLE"})) {
                 if (tables.next()) return true;
@@ -59,7 +60,7 @@ public class GeneratedSkillSchemaInitializer implements ApplicationRunner {
         return false;
     }
 
-    private boolean hasUniqueSourceIndex(DatabaseMetaData metadata, String catalog) throws Exception {
+    private boolean hasUniqueSourceIndex(DatabaseMetaData metadata, String catalog) throws SQLException {
         Map<String, Set<String>> indexColumns = new HashMap<>();
         for (String name : List.of("sec_generated_skill", "SEC_GENERATED_SKILL")) {
             try (ResultSet indexes = metadata.getIndexInfo(catalog, null, name, true, false)) {
