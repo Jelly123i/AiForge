@@ -235,8 +235,8 @@ class SkillGenerationServiceTest {
         assertThat(resourceText("db/schema.sql")).contains("idx_generated_skill_source ON sec_generated_skill(source_type, source_id)");
         assertThat(resourceText("db/mysql-schema.sql")).contains("KEY idx_generated_skill_source (source_type, source_id)");
         assertThat(resourceText("db/migration/V3__generated_skill_source_unique.sql"))
-                .contains("ALTER TABLE sec_generated_skill", "uk_generated_skill_source", "source_type", "source_id")
-                .doesNotContain("CREATE TABLE");
+                .contains("Schema upgrade is performed by GeneratedSkillSchemaInitializer")
+                .doesNotContain("ALTER TABLE", "CREATE TABLE");
     }
 
     @Test

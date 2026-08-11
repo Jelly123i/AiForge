@@ -1,2 +1,2 @@
-ALTER TABLE sec_generated_skill
-    ADD CONSTRAINT uk_generated_skill_source UNIQUE (source_type, source_id);
+-- Schema upgrade is performed by GeneratedSkillSchemaInitializer after SQL initialization.
+SELECT 1;

@@ -21,3 +21,9 @@
 - Added Flyway `V3__generated_skill_source_unique.sql`, which applies the named source uniqueness constraint to the already bootstrapped table. Fresh schemas keep only an ordinary source index so the migration owns that constraint.
 - Rebuilding a soft-deleted source now revives and overwrites the prior row, so its stable source uniqueness constraint does not block the lifecycle.
 - Added regression coverage for source revival and for the fresh-schema/Flyway unique-constraint definitions.
+
+## Fix round 3
+
+- Changed V3 to a portable version marker; `GeneratedSkillSchemaInitializer` now performs the source uniqueness upgrade after bootstrap schema initialization.
+- The initializer detects existing equivalent/named unique indexes, keeps the newest row for each source (preferring non-deleted rows), removes older duplicates, and creates the constraint only when required.
+- Added focused initializer coverage for duplicate cleanup and constraint creation.
