@@ -46,12 +46,33 @@ describe('Skill generation entry actions', () => {
   it('shows the REST action only for a response carrying an execution ID', async () => {
     const wrapper = mountView(AlertListView)
     wrapper.vm.selectedApi = { id: 1, apiName: '订单查询' }
+    wrapper.vm.response = { status: 200, successful: true, costTime: 12 }
+    await wrapper.vm.$nextTick()
+    expect(skillButton(wrapper)).toBeUndefined()
     wrapper.vm.response = { executionId: 91, status: 200, successful: true, costTime: 12 }
     await wrapper.vm.$nextTick()
     expect(skillButton(wrapper)).toBeTruthy()
     wrapper.vm.debugProtocol = 'WEBSOCKET'
     await wrapper.vm.$nextTick()
     expect(skillButton(wrapper)).toBeUndefined()
+    wrapper.vm.debugProtocol = 'GRPC'
+    await wrapper.vm.$nextTick()
+    expect(skillButton(wrapper)).toBeUndefined()
+  })
+
+  it('replaces a duplicate Skill generated from a REST debug result and opens Skills', async () => {
+    const wrapper = mountView(AlertListView)
+    wrapper.vm.selectedApi = { id: 1, apiName: '订单查询' }
+    wrapper.vm.response = { executionId: 91, status: 200, successful: true, costTime: 12 }
+    mocks.debug.mockRejectedValueOnce({ response: { status: 409 } }).mockResolvedValueOnce({ id: 8 })
+    mocks.confirm.mockResolvedValueOnce()
+    await wrapper.vm.$nextTick()
+    await skillButton(wrapper).trigger('click')
+    await flushPromises()
+    expect(mocks.debug).toHaveBeenNthCalledWith(1, 91, { name: '订单调试 Skill', description: '订单查询调试结果', replace: false })
+    expect(mocks.debug).toHaveBeenNthCalledWith(2, 91, { name: '订单调试 Skill', description: '订单查询调试结果', replace: true })
+    expect(mocks.success).toHaveBeenCalledWith('Skill 已生成，正在打开 Skill 管理')
+    expect(mocks.push).toHaveBeenCalledWith('/skills')
   })
 
   it('generates a replacement Skill from a completed automation run and opens Skills', async () => {
@@ -65,6 +86,7 @@ describe('Skill generation entry actions', () => {
     await flushPromises()
     expect(mocks.automation).toHaveBeenNthCalledWith(1, 32, { name: '订单调试 Skill', description: '订单查询调试结果', replace: false })
     expect(mocks.automation).toHaveBeenNthCalledWith(2, 32, { name: '订单调试 Skill', description: '订单查询调试结果', replace: true })
+    expect(mocks.success).toHaveBeenCalledWith('Skill 已生成，正在打开 Skill 管理')
     expect(mocks.push).toHaveBeenCalledWith('/skills')
   })
 

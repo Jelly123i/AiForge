@@ -16,3 +16,8 @@
 ## Concerns
 
 - The build emits existing Dart Sass deprecation warnings from Element Plus; there are no build errors.
+
+## Fix round 1
+
+- Expanded REST gating coverage for missing `executionId` and stale responses in both WebSocket and gRPC panels.
+- Added REST duplicate-replacement coverage and explicit success-notification assertions for both generation flows.
