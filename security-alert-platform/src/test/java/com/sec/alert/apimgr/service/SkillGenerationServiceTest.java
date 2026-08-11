@@ -15,6 +15,7 @@ import java.util.zip.ZipInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -173,6 +174,39 @@ class SkillGenerationServiceTest {
 
         verify(mapper).updateById(existing);
         verify(mapper, never()).insert(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void translatesConcurrentDuplicateInsertToConflict() {
+        ApiExecutionService executionService = mock(ApiExecutionService.class);
+        when(executionService.getExecutionTrace(71L)).thenReturn(debugTrace());
+        GeneratedSkillMapper mapper = mock(GeneratedSkillMapper.class);
+        doThrow(new org.springframework.dao.DuplicateKeyException("duplicate source"))
+                .when(mapper).insert(org.mockito.ArgumentMatchers.any());
+        SkillGenerationService service = new SkillGenerationService(executionService, mock(AutomationRunService.class),
+                new ObjectMapper(), new SkillSanitizer(), mapper);
+
+        assertThatThrownBy(() -> service.generateAndSaveFromDebug(71L, "Replay", "", false, "admin"))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.getCode()).isEqualTo(409));
+    }
+
+    @Test
+    void replacesConcurrentDuplicateWhenReplacementWasRequested() {
+        ApiExecutionService executionService = mock(ApiExecutionService.class);
+        when(executionService.getExecutionTrace(71L)).thenReturn(debugTrace());
+        GeneratedSkillMapper mapper = mock(GeneratedSkillMapper.class);
+        GeneratedSkillEntity existing = new GeneratedSkillEntity();
+        existing.setId(3L);
+        when(mapper.selectOne(org.mockito.ArgumentMatchers.any())).thenReturn(null, existing);
+        doThrow(new org.springframework.dao.DuplicateKeyException("duplicate source"))
+                .when(mapper).insert(org.mockito.ArgumentMatchers.any());
+        SkillGenerationService service = new SkillGenerationService(executionService, mock(AutomationRunService.class),
+                new ObjectMapper(), new SkillSanitizer(), mapper);
+
+        service.generateAndSaveFromDebug(71L, "Replacement", "", true, "admin");
+
+        verify(mapper).updateById(existing);
     }
 
     @Test

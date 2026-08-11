@@ -162,6 +162,6 @@ CREATE TABLE IF NOT EXISTS sec_generated_skill (
     create_time DATETIME NOT NULL,
     update_time DATETIME NOT NULL,
     deleted TINYINT NOT NULL DEFAULT 0,
-    KEY idx_generated_skill_source (source_type, source_id),
+    UNIQUE KEY uk_generated_skill_source (source_type, source_id),
     KEY idx_generated_skill_name (skill_name)
 ) ENGINE=InnoDB;

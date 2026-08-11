@@ -9,3 +9,9 @@
 
 - `git diff --check` passed.
 - Focused Maven tests could not run because neither `mvn`/Maven wrapper nor `java` is installed in this worktree environment.
+
+## Fix round 1
+
+- Added a database-enforced unique source constraint in both schema variants.
+- Wrapped both persisted-generation entry points in transactions and converted concurrent duplicate-key inserts to the same 409 `BusinessException` as normal duplicate detection. A concurrent `replace=true` insert re-reads and updates the winner.
+- Added a focused duplicate-key regression test.

@@ -9,8 +9,10 @@ import com.sec.alert.apimgr.entity.GeneratedSkillEntity;
 import com.sec.alert.apimgr.mapper.GeneratedSkillMapper;
 import com.sec.alert.core.common.BusinessException;
 import com.sec.alert.core.common.PageResult;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -65,11 +67,13 @@ public class SkillGenerationService {
         return generate("AUTOMATION_RUN", runId, name, description, operator, readReport(run.getReportJson()));
     }
 
+    @Transactional
     public GeneratedSkillDetail generateAndSaveFromDebug(Long executionId, String name, String description,
                                                           boolean replace, String operator) {
         return persist(generateFromDebug(executionId, name, description, operator), replace);
     }
 
+    @Transactional
     public GeneratedSkillDetail generateAndSaveFromAutomation(Long runId, String name, String description,
                                                                boolean replace, String operator) {
         return persist(generateFromAutomation(runId, name, description, operator), replace);
@@ -140,10 +144,31 @@ public class SkillGenerationService {
                 .eq(GeneratedSkillEntity::getSourceType, generated.sourceType())
                 .eq(GeneratedSkillEntity::getSourceId, generated.sourceId()));
         if (existing != null && !replace) {
-            throw new BusinessException(409, "A Generated Skill already exists for this source");
+            throw duplicateSource();
         }
 
         GeneratedSkillEntity entity = existing == null ? new GeneratedSkillEntity() : existing;
+        copyGeneratedSkill(entity, generated);
+        if (existing == null) {
+            try {
+                mapper.insert(entity);
+            } catch (DuplicateKeyException exception) {
+                if (!replace) throw duplicateSource();
+                GeneratedSkillEntity concurrent = mapper.selectOne(new LambdaQueryWrapper<GeneratedSkillEntity>()
+                        .eq(GeneratedSkillEntity::getSourceType, generated.sourceType())
+                        .eq(GeneratedSkillEntity::getSourceId, generated.sourceId()));
+                if (concurrent == null) throw duplicateSource();
+                entity = concurrent;
+                copyGeneratedSkill(entity, generated);
+                mapper.updateById(entity);
+            }
+        } else {
+            mapper.updateById(entity);
+        }
+        return detail(entity);
+    }
+
+    private void copyGeneratedSkill(GeneratedSkillEntity entity, GeneratedSkillPackage generated) {
         entity.setSkillName(generated.name());
         entity.setDescription(generated.description());
         entity.setSourceType(generated.sourceType());
@@ -152,9 +177,10 @@ public class SkillGenerationService {
         entity.setFilesJson(writeJson(sanitizedFiles(generated.files())));
         entity.setEnvironmentVariablesJson(writeJson(environmentVariableNames(generated.environmentVariables())));
         entity.setOperator(generated.operator());
-        if (existing == null) mapper.insert(entity);
-        else mapper.updateById(entity);
-        return detail(entity);
+    }
+
+    private BusinessException duplicateSource() {
+        return new BusinessException(409, "A Generated Skill already exists for this source");
     }
 
     private GeneratedSkillSummary summary(GeneratedSkillEntity entity) {
