@@ -1,0 +1,97 @@
+package com.sec.alert.apimgr.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sec.alert.apimgr.entity.AutomationRunEntity;
+import org.junit.jupiter.api.Test;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class SkillGenerationServiceTest {
+    @Test
+    void generatesSanitizedFilesFromRestDebugTrace() {
+        ApiExecutionService executionService = mock(ApiExecutionService.class);
+        when(executionService.getExecutionTrace(71L)).thenReturn(debugTrace());
+        SkillGenerationService service = new SkillGenerationService(executionService, mock(AutomationRunService.class),
+                new ObjectMapper(), new SkillSanitizer());
+
+        SkillGenerationService.GeneratedSkillPackage generated =
+                service.generateFromDebug(71L, "Create item", "Replay the item API", "admin");
+
+        assertThat(generated.name()).isEqualTo("Create item");
+        assertThat(generated.sourceType()).isEqualTo("MANUAL_DEBUG");
+        assertThat(generated.sourceId()).isEqualTo(71L);
+        assertThat(generated.protocol()).isEqualTo("REST");
+        assertThat(generated.files()).containsOnlyKeys(
+                "SKILL.md", "agents/openai.yaml", "scripts/invoke.py", "references/api-flow.md", ".env.example");
+        assertThat(generated.files().get(".env.example"))
+                .contains("AUTHORIZATION=", "API_KEY=")
+                .doesNotContain("debug-token", "query-secret", "session-secret", "response-token");
+        assertThat(generated.files().values()).noneMatch(content -> content.contains("debug-token")
+                || content.contains("query-secret") || content.contains("session-secret") || content.contains("response-token"));
+        assertThat(generated.files().get("scripts/invoke.py"))
+                .contains("urllib.request", "os.environ", "def execute_request");
+    }
+
+    @Test
+    void generatesOrderedAutomationFilesWithAssertionsAndEmptyEnvironmentValues() throws Exception {
+        AutomationRunService runService = mock(AutomationRunService.class);
+        AutomationRunEntity run = new AutomationRunEntity();
+        run.setId(88L);
+        run.setRunStatus("FAILED");
+        run.setReportJson(new ObjectMapper().writeValueAsString(Map.of("stepResults", List.of(
+                step(1, "Create session", "https://api.example.test/session?secret=step-one-secret", "session-token", true),
+                step(2, "Read profile", "https://api.example.test/profile?token=step-two-secret", "profile-token", false)
+        ))));
+        when(runService.getById(88L)).thenReturn(run);
+        SkillGenerationService service = new SkillGenerationService(mock(ApiExecutionService.class), runService,
+                new ObjectMapper(), new SkillSanitizer());
+
+        SkillGenerationService.GeneratedSkillPackage generated =
+                service.generateFromAutomation(88L, "Profile scenario", "Replay scenario", "admin");
+
+        String flow = generated.files().get("references/api-flow.md");
+        assertThat(generated.sourceType()).isEqualTo("AUTOMATION_RUN");
+        assertThat(generated.files().keySet()).containsExactly(
+                "SKILL.md", "agents/openai.yaml", "scripts/invoke.py", "references/api-flow.md", ".env.example");
+        assertThat(flow.indexOf("Create session")).isLessThan(flow.indexOf("Read profile"));
+        assertThat(flow).contains("assertions", "passed").doesNotContain("step-one-secret", "step-two-secret", "session-token", "profile-token");
+        assertThat(generated.files().get(".env.example")).contains("SECRET=\n", "TOKEN=\n");
+    }
+
+    private Map<String, Object> debugTrace() {
+        Map<String, Object> trace = new LinkedHashMap<>();
+        trace.put("request", Map.of(
+                "method", "POST",
+                "url", "https://api.example.test/items?api_key=query-secret",
+                "headers", Map.of("Authorization", "Bearer debug-token"),
+                "body", Map.of("name", "sample")
+        ));
+        trace.put("response", Map.of(
+                "status", 201,
+                "headers", Map.of("Set-Cookie", "sid=session-secret"),
+                "body", Map.of("token", "response-token", "id", "item-1")
+        ));
+        trace.put("variables", Map.of("token", "response-token"));
+        trace.put("assertions", List.of(Map.of("name", "created", "passed", true)));
+        trace.put("operationResults", List.of(Map.of("operation", "extract", "token", "response-token")));
+        trace.put("status", 201);
+        return trace;
+    }
+
+    private static Map<String, Object> step(int sequence, String name, String url, String token, boolean passed) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("sequence", sequence);
+        result.put("stepName", name);
+        result.put("request", Map.of("method", "GET", "url", url, "headers", Map.of("Authorization", "Bearer " + token)));
+        result.put("assertions", List.of(Map.of("name", "status", "passed", passed)));
+        result.put("status", passed ? "PASSED" : "FAILED");
+        result.put("error", passed ? "" : "token=" + token);
+        return result;
+    }
+}
