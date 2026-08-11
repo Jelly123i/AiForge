@@ -46,6 +46,21 @@ describe('LoginView', () => {
     expect(page.text()).not.toContain('安全运营中心')
   })
 
+  it('renders a text-only horizontal brand lockup', () => {
+    const page = mount(LoginView, { global: { stubs } })
+    const brand = page.get('.brand')
+
+    expect(brand.find('.brand-mark').exists()).toBe(false)
+    expect(brand.get('.brand-name').text()).toBe('AiForge')
+    expect(brand.get('.brand-divider').attributes('aria-hidden')).toBe('true')
+    expect(brand.get('.brand-title').text()).toBe('安擎能力锻造平台')
+    expect([...brand.element.children].map(element => element.className)).toEqual([
+      'brand-name',
+      'brand-divider',
+      'brand-title'
+    ])
+  })
+
   it('submits valid credentials, shows the pending state, and redirects after login', async () => {
     let resolveLogin
     mocks.login.mockImplementationOnce(() => new Promise(resolve => { resolveLogin = resolve }))

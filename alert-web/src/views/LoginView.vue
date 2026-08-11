@@ -2,11 +2,9 @@
   <main class="login-page">
     <section class="product-panel">
       <div class="brand">
-        <span class="brand-mark">A</span>
-        <div>
-          <strong>安擎</strong>
-          <small>API ADAPTATION PLATFORM</small>
-        </div>
+        <strong class="brand-name">AiForge</strong>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <small class="brand-title">安擎能力锻造平台</small>
       </div>
 
       <div class="product-copy">
@@ -140,23 +138,31 @@ const submit = async () => {
   left: clamp(32px, 5vw, 76px);
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
+  white-space: nowrap;
 
-  .brand-mark {
-    width: 36px;
-    height: 36px;
-    display: grid;
-    place-items: center;
-    border-radius: 10px;
-    color: #fff;
-    background: #5b55e7;
-    font-size: 17px;
-    font-weight: 750;
+  .brand-name {
+    color: #1b1d27;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: .04em;
   }
 
-  div { display: flex; flex-direction: column; gap: 3px; }
-  strong { color: #1b1d27; font-size: 18px; letter-spacing: .14em; }
-  small { color: #9296a3; font-size: 8px; letter-spacing: .16em; }
+  .brand-divider {
+    width: 1px;
+    height: 16px;
+    flex: 0 0 1px;
+    background: #d8d9e2;
+  }
+
+  .brand-title {
+    color: #9296a3;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: .08em;
+  }
 }
 
 .product-copy {
@@ -300,8 +306,9 @@ const submit = async () => {
 
 @media (max-width: 600px) {
   .product-panel { min-height: auto; padding: 116px 24px 38px; }
-  .brand { top: 27px; left: 24px; }
-  .brand small { font-size: 7px; }
+  .brand { top: 27px; left: 24px; gap: 9px; }
+  .brand .brand-name { font-size: 19px; }
+  .brand .brand-title { font-size: 10px; }
   .product-copy h1 { font-size: clamp(34px, 10vw, 45px); }
   .product-copy > p:last-child { margin-top: 18px; font-size: 13px; }
   .capability-flow { gap: 7px; margin-top: 34px; }
