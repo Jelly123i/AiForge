@@ -66,39 +66,6 @@
     </section>
 
     <section class="grid primary-grid">
-      <article v-if="isAdmin" class="panel runtime-panel">
-        <div class="panel-head">
-          <div>
-            <strong>系统资源使用</strong>
-            <small>SYSTEM RESOURCES</small>
-          </div>
-          <span class="status-tag" :class="statusClass">{{ healthLabel }}</span>
-        </div>
-        <div v-if="overview.maintenance.available" class="resource-list">
-          <div v-for="item in resourceItems" :key="item.label" class="resource-item">
-            <div class="resource-top">
-              <span>{{ item.label }}</span>
-              <strong>{{ item.value }}%</strong>
-            </div>
-            <div class="resource-bar">
-              <i :style="{ width: `${item.value}%`, background: item.color }"></i>
-            </div>
-            <small>{{ item.meta }}</small>
-          </div>
-        </div>
-        <LuxEmpty v-else title="资源状态未知" description="暂时无法读取系统资源使用情况" />
-        <div class="runtime-foot">
-          <div>
-            <small>设备运行时间</small>
-            <strong>{{ uptimeText }}</strong>
-          </div>
-          <div>
-            <small>系统版本</small>
-            <strong>{{ overview.maintenance.productVersion || '未上报' }}</strong>
-          </div>
-        </div>
-      </article>
-
       <article class="panel automation-panel">
         <div class="panel-head">
           <div>
@@ -213,7 +180,7 @@ import { useRouter } from 'vue-router'
 import { getAutomationStatistics } from '../../api/automation'
 import { getApis } from '../../api/apimgr'
 import { getApplications } from '../../api/resource'
-import { getMaintenanceStatus, getSystemHealth } from '../../api/system'
+import { getSystemHealth } from '../../api/system'
 import LuxEmpty from '../../components/LuxEmpty.vue'
 import PageHeader from '../../components/PageHeader.vue'
 import { useAuthStore } from '../../store/auth'
@@ -228,45 +195,11 @@ const overview = reactive({
   apis: { total: 0 },
   automation: { scenarioCount: 0, todayRuns: 0, passRate: 0, failedSteps: 0, running: 0 },
   health: { status: 'UNKNOWN' },
-  maintenance: {
-    available: false,
-    cpuPercent: 0,
-    memoryPercent: 0,
-    diskPercent: 0,
-    processors: 0,
-    totalMemoryBytes: 0,
-    totalDiskBytes: 0,
-    uptimeSeconds: 0,
-    productVersion: ''
-  },
   operations: []
 })
 
 const number = value => Number(value || 0).toLocaleString()
-const clampPercent = value => Math.max(0, Math.min(100, Number(value || 0)))
 const formatDateTime = value => new Date(value).toLocaleString('zh-CN', { hour12: false })
-const formatBytes = value => {
-  const size = Number(value || 0)
-  if (!size) return '未上报'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let next = size
-  let index = 0
-  while (next >= 1024 && index < units.length - 1) {
-    next /= 1024
-    index += 1
-  }
-  return `${next >= 100 || index === 0 ? next.toFixed(0) : next.toFixed(1)} ${units[index]}`
-}
-const formatUptime = value => {
-  const total = Number(value || 0)
-  if (!total) return '未上报'
-  const days = Math.floor(total / 86400)
-  const hours = Math.floor((total % 86400) / 3600)
-  const minutes = Math.floor((total % 3600) / 60)
-  if (days) return `${days} 天 ${hours} 小时`
-  if (hours) return `${hours} 小时 ${minutes} 分钟`
-  return `${minutes || 0} 分钟`
-}
 
 const isAdmin = computed(() => Array.isArray(auth.user?.roles) && auth.user.roles.includes('ADMIN'))
 const healthLabel = computed(() => {
@@ -337,27 +270,6 @@ const cards = computed(() => [
     bars: [12, 20, 28, 34, 42, 50, 58, 64, 71, 78]
   }
 ])
-const resourceItems = computed(() => [
-  {
-    label: 'CPU 使用率',
-    value: clampPercent(overview.maintenance.cpuPercent),
-    meta: `${overview.maintenance.processors || 0} 核`,
-    color: '#5b55e7'
-  },
-  {
-    label: '内存使用率',
-    value: clampPercent(overview.maintenance.memoryPercent),
-    meta: formatBytes(overview.maintenance.totalMemoryBytes),
-    color: '#27a875'
-  },
-  {
-    label: '磁盘使用率',
-    value: clampPercent(overview.maintenance.diskPercent),
-    meta: formatBytes(overview.maintenance.totalDiskBytes),
-    color: '#d9922f'
-  }
-])
-const uptimeText = computed(() => formatUptime(overview.maintenance.uptimeSeconds))
 const moduleEntries = computed(() => {
   const items = [
     { path: '/debug', title: '接口调试', description: '进入调试台测试接口连通性与参数配置', icon: Connection, color: '#5b55e7', soft: '#efefff' },
@@ -383,12 +295,11 @@ const moduleEntries = computed(() => {
 const load = async () => {
   loading.value = true
   try {
-    const [applicationsResult, apisResult, automationResult, healthResult, maintenanceResult] = await Promise.allSettled([
+    const [applicationsResult, apisResult, automationResult, healthResult] = await Promise.allSettled([
       getApplications({ pageNum: 1, pageSize: 1 }),
       getApis({ pageNum: 1, pageSize: 1 }),
       getAutomationStatistics(),
-      getSystemHealth(),
-      getMaintenanceStatus()
+      getSystemHealth()
     ])
 
     if (applicationsResult.status === 'fulfilled') {
@@ -411,20 +322,6 @@ const load = async () => {
     } else {
       overview.health.status = 'UNKNOWN'
     }
-    if (maintenanceResult.status === 'fulfilled') {
-      Object.assign(overview.maintenance, {
-        available: true,
-        cpuPercent: Number(maintenanceResult.value?.cpuPercent || 0),
-        memoryPercent: Number(maintenanceResult.value?.memoryPercent || 0),
-        diskPercent: Number(maintenanceResult.value?.diskPercent || 0),
-        processors: Number(maintenanceResult.value?.processors || 0),
-        totalMemoryBytes: Number(maintenanceResult.value?.totalMemoryBytes || 0),
-        totalDiskBytes: Number(maintenanceResult.value?.totalDiskBytes || 0),
-        uptimeSeconds: Number(maintenanceResult.value?.uptimeSeconds || 0),
-        productVersion: maintenanceResult.value?.productVersion || ''
-      })
-    }
-
     try {
       overview.operations = getOperationLogs().slice(0, 6)
     } catch {
@@ -644,7 +541,7 @@ onMounted(load)
 }
 
 .primary-grid {
-  grid-template-columns: minmax(0, 1.25fr) minmax(320px, .75fr);
+  grid-template-columns: 1fr;
 }
 
 .bottom-grid {
@@ -652,14 +549,12 @@ onMounted(load)
   margin-bottom: 0;
 }
 
-.runtime-panel,
 .automation-panel,
 .module-panel,
 .logs-panel {
   padding: 18px 20px;
 }
 
-.runtime-panel,
 .automation-panel {
   min-height: 320px;
 }
@@ -723,77 +618,6 @@ onMounted(load)
     color: #5f59df;
     border-color: #e5e3ff;
     background: #f5f4ff;
-  }
-}
-
-.resource-list {
-  display: grid;
-  gap: 16px;
-  margin-top: 6px;
-}
-
-.resource-item {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.resource-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-
-  span {
-    color: #4f5360;
-    font-size: 10px;
-  }
-
-  strong {
-    color: #2b2f3a;
-    font: 14px monospace;
-  }
-}
-
-.resource-bar {
-  height: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #eef0f5;
-
-  i {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-  }
-}
-
-.resource-item small {
-  color: #9b9ea8;
-  font-size: 8px;
-}
-
-.runtime-foot {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid #ececf1;
-
-  > div {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  small {
-    color: #9b9ea8;
-    font-size: 8px;
-  }
-
-  strong {
-    color: #363a45;
-    font-size: 11px;
   }
 }
 

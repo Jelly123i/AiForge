@@ -10,7 +10,7 @@ public class OpenApiConfig {
     @Bean
     public OpenAPI platformOpenApi() {
         return new OpenAPI().info(new Info()
-                .title("统一安全告警采集与 API 管理平台")
+                .title("AiForge 安擎能力锻造平台")
                 .version("1.0.0")
                 .description("MVP REST API 文档"));
     }

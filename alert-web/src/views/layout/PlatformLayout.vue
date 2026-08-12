@@ -1,7 +1,7 @@
 <template>
   <div class="shell">
     <aside class="sidebar">
-      <el-menu router :default-active="$route.path" :default-openeds="['resources', 'system']">
+      <el-menu router :default-active="$route.path">
         <el-menu-item index="/dashboard"><el-icon><DataAnalysis /></el-icon><span>总览</span></el-menu-item>
         <el-menu-item index="/debug"><el-icon><Connection /></el-icon><span>接口调试</span></el-menu-item>
         <el-menu-item index="/automation"><el-icon><VideoPlay /></el-icon><span>自动化测试</span></el-menu-item>
@@ -23,7 +23,7 @@
         </el-sub-menu>
       </el-menu>
       <div class="sidebar-bottom">
-        <button class="side-action" :class="{ unhealthy: !healthHealthy }" aria-label="平台状态" @click="openHealthDialog">
+        <button class="side-action" :class="{ unhealthy: resourceStatus.error }" aria-label="平台状态" @click="openHealthDialog">
           <span class="health-dot"></span><el-icon><Monitor /></el-icon>
         </button>
       </div>
@@ -32,8 +32,8 @@
     <section class="main-shell">
       <header>
         <div class="platform-name">
-          <strong>安擎API管控平台</strong>
-          <span>AEGIS API CONTROL PLATFORM</span>
+          <strong>AiForge</strong>
+          <span>安擎能力锻造平台</span>
         </div>
         <div class="header-actions">
           <el-dropdown placement="bottom-end" trigger="click" @command="handleCommand">
@@ -87,53 +87,29 @@
     <el-dialog v-model="versionDialog" title="系统版本" width="440px" append-to-body>
       <div class="version-card">
         <div class="version-mark">A</div>
-        <div class="version-copy"><strong>安擎API管控平台</strong><span>AEGIS API CONTROL PLATFORM</span></div>
-        <em>V1.0.0</em>
+        <div class="version-copy"><strong>AiForge</strong><span>安擎能力锻造平台</span></div>
+        <em>26C00</em>
       </div>
       <div class="version-list">
-        <div><span>系统版本</span><strong>V1.0.0</strong></div>
-        <div><span>前端框架</span><strong>Vue 3 · Element Plus</strong></div>
-        <div><span>后端平台</span><strong>Spring Boot 3.2 · JDK 21</strong></div>
-        <div><span>发布类型</span><strong>Enterprise MVP</strong></div>
+        <div><span>系统版本</span><strong>26C00</strong></div>
       </div>
       <template #footer><el-button type="primary" @click="versionDialog=false">知道了</el-button></template>
     </el-dialog>
 
-    <el-dialog v-model="healthDialog" title="系统运行状态" width="520px" append-to-body>
-      <div class="health-summary" :class="{ danger: !healthHealthy }">
-        <span class="health-orbit"><i></i><el-icon><Monitor /></el-icon></span>
-        <div>
-          <small>PLATFORM HEALTH</small>
-          <strong>{{ healthHealthy ? '所有核心服务运行正常' : '检测到服务异常' }}</strong>
-          <p>{{ healthHealthy ? '平台当前可正常提供安全告警与 API 管控服务' : systemHealth.error || '请检查后端服务与网络连接' }}</p>
-        </div>
-        <em>{{ healthHealthy ? '健康' : '异常' }}</em>
+    <el-dialog v-model="healthDialog" title="系统运行状态" width="520px" append-to-body @closed="stopResourceRefresh">
+      <div class="health-resource-head">
+        <div><strong>系统资源使用</strong><small>每 5 秒自动刷新</small></div>
+        <span :class="{ error: resourceStatus.error }">{{ resourceStatus.error || '实时' }}</span>
       </div>
-      <div class="health-services">
-        <div>
-          <span class="service-icon purple"><el-icon><Monitor /></el-icon></span>
-          <p><strong>前端服务</strong><small>Web Console</small></p>
-          <em class="service-up"><i></i>正常</em>
+      <div class="health-resource-list">
+        <div v-for="item in resourceItems" :key="item.label" class="health-resource-item">
+          <div><span>{{ item.label }}</span><strong>{{ item.value }}%</strong></div>
+          <div class="health-resource-bar"><i :style="{ width: `${item.value}%`, background: item.color }"></i></div>
         </div>
-        <div>
-          <span class="service-icon green"><el-icon><Connection /></el-icon></span>
-          <p><strong>平台后端</strong><small>Core Service</small></p>
-          <em :class="healthHealthy ? 'service-up' : 'service-down'"><i></i>{{ healthHealthy ? '正常' : '异常' }}</em>
-        </div>
-        <div>
-          <span class="service-icon amber"><el-icon><DataAnalysis /></el-icon></span>
-          <p><strong>API 网关</strong><small>Gateway Route</small></p>
-          <em :class="healthHealthy ? 'service-up' : 'service-down'"><i></i>{{ healthHealthy ? '正常' : '异常' }}</em>
-        </div>
-      </div>
-      <div class="health-meta">
-        <div><span>健康接口</span><strong>/api/v1/health</strong></div>
-        <div><span>响应耗时</span><strong>{{ systemHealth.cost }} ms</strong></div>
-        <div><span>最后检测</span><strong>{{ systemHealth.checkedAt || '尚未检测' }}</strong></div>
       </div>
       <template #footer>
         <el-button @click="healthDialog=false">关闭</el-button>
-        <el-button type="primary" :loading="healthLoading" @click="checkHealth"><el-icon><Refresh /></el-icon>重新检测</el-button>
+        <el-button type="primary" :loading="resourceLoading" @click="loadResources"><el-icon><Refresh /></el-icon>立即刷新</el-button>
       </template>
     </el-dialog>
   </div>
@@ -144,7 +120,7 @@ import { ArrowDown, Coin, Connection, DataAnalysis, Document, InfoFilled, Lock, 
 import { ElMessage } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getSystemHealth, getSystemPolicy, updatePassword } from '../../api/system'
+import { getMaintenanceStatus, getSystemPolicy, updatePassword } from '../../api/system'
 import { useAuthStore } from '../../store/auth'
 import { addOperationLog } from '../../utils/audit'
 
@@ -157,38 +133,53 @@ const now = ref(formatNow())
 const passwordDialog = ref(false)
 const versionDialog = ref(false)
 const healthDialog = ref(false)
-const healthLoading = ref(false)
-const systemHealth = reactive({ status: 'UNKNOWN', cost: 0, checkedAt: '', error: '' })
+const resourceLoading = ref(false)
+const resourceStatus = reactive({ cpuPercent: 0, memoryPercent: 0, diskPercent: 0, error: '' })
 const passwordSaving = ref(false)
 const passwordForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
 const passwordPolicy = reactive({ passwordLength: 12, strongPassword: true })
 const timer = setInterval(() => { now.value = formatNow() }, 30000)
-onBeforeUnmount(() => clearInterval(timer))
+let resourceTimer
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  stopResourceRefresh()
+})
 const initials = computed(() => (auth.user?.realName || '管').slice(0, 1))
 const isAdmin = computed(() => Array.isArray(auth.user?.roles) && auth.user.roles.includes('ADMIN'))
-const healthHealthy = computed(() => systemHealth.status === 'UP')
+const clampPercent = value => Math.max(0, Math.min(100, Number(value || 0)))
+const resourceItems = computed(() => [
+  { label: 'CPU 使用率', value: clampPercent(resourceStatus.cpuPercent), color: '#5b55e7' },
+  { label: '内存使用率', value: clampPercent(resourceStatus.memoryPercent), color: '#27a875' },
+  { label: '磁盘使用率', value: clampPercent(resourceStatus.diskPercent), color: '#d9922f' }
+])
 const passwordRequirement = computed(() => passwordPolicy.strongPassword
   ? `新密码至少 ${passwordPolicy.passwordLength} 位，且包含字母、数字和特殊字符`
   : `新密码至少 ${passwordPolicy.passwordLength} 位`)
-const checkHealth = async () => {
-  healthLoading.value = true
-  const started = Date.now()
+const loadResources = async () => {
+  resourceLoading.value = true
   try {
-    const result = await getSystemHealth()
-    systemHealth.status = result.status || 'DOWN'
-    systemHealth.error = ''
-  } catch (error) {
-    systemHealth.status = 'DOWN'
-    systemHealth.error = error.message || '健康检查请求失败'
+    const result = await getMaintenanceStatus()
+    Object.assign(resourceStatus, {
+      cpuPercent: result.cpuPercent,
+      memoryPercent: result.memoryPercent,
+      diskPercent: result.diskPercent,
+      error: ''
+    })
+  } catch {
+    resourceStatus.error = '读取失败'
   } finally {
-    systemHealth.cost = Date.now() - started
-    systemHealth.checkedAt = new Date().toLocaleString('zh-CN', { hour12: false })
-    healthLoading.value = false
+    resourceLoading.value = false
   }
+}
+function stopResourceRefresh() {
+  clearInterval(resourceTimer)
+  resourceTimer = undefined
 }
 const openHealthDialog = () => {
   healthDialog.value = true
-  checkHealth()
+  loadResources()
+  stopResourceRefresh()
+  resourceTimer = setInterval(loadResources, 5000)
 }
 const openPasswordDialog = () => {
   Object.assign(passwordForm, { oldPassword: '', newPassword: '', confirmPassword: '' })
@@ -237,10 +228,7 @@ const handleCommand = command => {
   }
 }
 onMounted(async () => {
-  await Promise.all([
-    checkHealth(),
-    getSystemPolicy().then(result => Object.assign(passwordPolicy, result))
-  ])
+  await getSystemPolicy().then(result => Object.assign(passwordPolicy, result))
 })
 </script>
 
@@ -283,7 +271,8 @@ onMounted(async () => {
     gap: 12px;
     color: #242733;
     font-size: 11px;
-    .el-icon { margin: 0; font-size: 17px; }
+    .el-icon:not(.el-sub-menu__icon-arrow) { margin: 0; font-size: 17px; }
+    .el-sub-menu__icon-arrow { margin-left: auto; align-self: center; }
     &:hover { color: var(--primary); background: #fafaff; }
   }
   :deep(.el-menu-item) {
@@ -335,8 +324,9 @@ header {
 .version-copy { display:flex;flex:1;flex-direction:column;gap:4px;strong{color:#262934;font-size:13px}span{color:#9a9da7;font:7px Inter;letter-spacing:.1em} }
 .version-card em { padding:4px 7px;border:1px solid #dedcf9;border-radius:5px;color:var(--primary);background:#f1f0ff;font:8px Inter;font-style:normal; }
 .version-list { margin-top:16px;border-top:1px solid #eeeef2;>div{display:flex;align-items:center;justify-content:space-between;padding:12px 2px;border-bottom:1px solid #eeeef2}span{color:#8b8f9a;font-size:10px}strong{color:#4d515e;font-size:10px;font-weight:550} }
-.health-summary { display:flex;align-items:center;gap:14px;padding:17px;border:1px solid #dcefe7;border-radius:11px;background:#f8fdfa;.health-orbit{width:46px;height:46px;position:relative;display:grid;place-items:center;border-radius:50%;color:#279c70;background:#e6f7ef;i{position:absolute;inset:5px;border:1px dashed #83cfb1;border-radius:50%}}div{display:flex;flex:1;flex-direction:column;gap:4px}small{color:#279c70;font:7px Inter;letter-spacing:.14em}strong{color:#29322f;font-size:13px}p{margin:0;color:#7d8c86;font-size:9px}em{padding:4px 9px;border-radius:11px;color:#218d64;background:#e1f4ea;font-size:9px;font-style:normal}&.danger{border-color:#f0d9dd;background:#fff9fa;.health-orbit{color:#c95763;background:#fdebed}.health-orbit i{border-color:#e6a6ad}small{color:#c95763}em{color:#bd4c58;background:#fde7e9}} }
-.health-services { display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px;>div{display:flex;align-items:center;gap:9px;padding:13px;border:1px solid #e9e9ef;border-radius:9px;background:#fff}p{display:flex;flex:1;flex-direction:column;gap:3px;margin:0}p strong{color:#4a4e5a;font-size:10px}p small{color:#a0a3ad;font:7px Inter}.service-icon{width:29px;height:29px;display:grid;place-items:center;border-radius:7px;&.purple{color:#5b55e7;background:#efefff}&.green{color:#279c70;background:#eaf8f2}&.amber{color:#c98725;background:#fff5e5}}em{display:flex;align-items:center;gap:4px;font-size:8px;font-style:normal}em i{width:5px;height:5px;border-radius:50%;background:currentColor}.service-up{color:#26966b}.service-down{color:#cb5561} }
-.health-meta { margin-top:14px;padding:3px 14px;border:1px solid #ebebf0;border-radius:9px;background:#fafafd;>div{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #ececf1;&:last-child{border-bottom:0}}span{color:#9699a4;font-size:9px}strong{color:#5b5f6b;font:9px monospace;font-weight:500} }
+.health-resource-head { display:flex;align-items:center;justify-content:space-between;padding:15px 17px;border:1px solid #e6e5f4;border-radius:10px;background:#fafaff;div{display:flex;flex-direction:column;gap:4px}strong{color:#30333e;font-size:13px}small{color:#989ba6;font-size:8px}span{padding:4px 9px;border-radius:11px;color:#26966b;background:#e8f7ef;font-size:8px;&.error{color:#c75561;background:#fdebed}} }
+.health-resource-list { display:grid;gap:18px;margin-top:16px;padding:18px;border:1px solid #ebebf0;border-radius:10px;background:#fff; }
+.health-resource-item { display:flex;flex-direction:column;gap:8px;>div:first-child{display:flex;align-items:center;justify-content:space-between}span{color:#555966;font-size:10px}strong{color:#30333e;font:14px monospace} }
+.health-resource-bar { height:9px;overflow:hidden;border-radius:999px;background:#eef0f5;i{display:block;height:100%;border-radius:inherit;transition:width .35s ease} }
 main { padding: 32px 36px 46px; }
 </style>

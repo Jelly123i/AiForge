@@ -40,7 +40,7 @@ router.beforeEach(to => {
       return '/dashboard'
     }
   }
-  document.title = `${to.meta.title || '登录'} · 安擎API管控平台`
+  document.title = `${to.meta.title || '登录'} · AiForge 安擎能力锻造平台`
 })
 
 export default router
